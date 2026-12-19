@@ -1,4 +1,4 @@
-"""Run from repository root on a disposable Android 15 emulator."""
+"""Vérifie hors ligne la mise à jour des deux APK de distribution sur Android 15."""
 import hashlib
 from pathlib import Path
 import re
@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 
 PKG = "com.sync30.extracteurmail"
 OUT = Path("captures")
-OLD_SHA256 = "fafe4cc6451753425606523708c436a5eff08e8e8782e2e13189085775132b8f"
+OLD_SHA256 = "aa50d22af134d474e93af669291f974f519734a4291fd0294f4b21efbbc3a9f3"
 
 
 def adb(*args, timeout=25, check=True):
@@ -39,33 +39,48 @@ def boot():
     shell("wm", "dismiss-keyguard")
     for setting in ["window_animation_scale", "transition_animation_scale", "animator_duration_scale"]:
         shell("settings", "put", "global", setting, "0")
-    # Keep data synthetic; no access to real social profiles or remote updates.
-    shell("cmd", "connectivity", "airplane-mode", "enable", check=False)
-    shell("svc", "wifi", "disable", check=False)
-    shell("svc", "data", "disable", check=False)
+    # La CI isole aussi l’émulateur et le serveur ADB dans un réseau sans sortie.
+    shell("svc", "wifi", "disable")
+    shell("svc", "data", "disable")
+    shell("cmd", "connectivity", "airplane-mode", "enable")
     shell("wm", "size", "1080x2400")
     shell("wm", "density", "440")
     time.sleep(2)
+    check_offline()
+    if shell("pm", "path", PKG, check=False).startswith("package:"):
+        raise RuntimeError("Il faut un émulateur neuf pour contrôler la mise à jour")
     adb("logcat", "-c")
 
 
-def install(version):
+def check_offline():
+    if shell("settings", "get", "global", "airplane_mode_on") != "1":
+        raise RuntimeError("Mode avion désactivé")
+    # 0 = désactivé manuellement, 3 = désactivé par le mode avion.
+    if shell("settings", "get", "global", "wifi_on") not in {"0", "3"}:
+        raise RuntimeError("Wi-Fi actif")
+
+
+def install(version, code):
     apk = Path(f"dist/Extracteur-Mail-{version}.apk")
     digest = hashlib.sha256(apk.read_bytes()).hexdigest()
-    if version == "1.2.0" and digest != OLD_SHA256:
+    if version == "1.3.0" and digest != OLD_SHA256:
         raise RuntimeError("L’APK de référence a changé")
     print("APK", version, digest, flush=True)
     response = adb("install", "-r", str(apk), timeout=80).decode()
     if "Success" not in response:
         raise RuntimeError(response)
     info = shell("dumpsys", "package", PKG)
-    if f"versionName={version}" not in info:
+    if (f"versionName={version}" not in info.split()
+            or f"versionCode={code}" not in info.split()):
         raise RuntimeError(f"Version installée incohérente : {version}")
     fields = [x.strip() for x in info.splitlines()
               if re.match(r"\s*(firstInstallTime|lastUpdateTime|versionCode|versionName|userId)=", x)]
     print(fields, flush=True)
     (OUT / f"version-{version}.txt").write_text("\n".join(fields))
-    return next((x for x in fields if x.startswith("firstInstallTime=")), None)
+    first = next((x for x in fields if x.startswith("firstInstallTime=")), None)
+    if not first:
+        raise RuntimeError("Heure de première installation inaccessible")
+    return first
 
 
 def launch():
@@ -106,19 +121,12 @@ def tap(point):
     time.sleep(.45)
 
 
-def wait(pattern=None, timeout=24):
+def wait(pattern, timeout=24):
     until = time.monotonic() + timeout
     while time.monotonic() < until:
         tree = ui()
-        if tree is not None:
-            later = coords(tree, r"^Plus tard$")
-            if later:
-                tap(later)
-                continue
-            if pattern is None and any(n.get("package") == PKG for n in tree.iter("node")):
-                return tree
-            if pattern and coords(tree, pattern):
-                return tree
+        if tree is not None and coords(tree, pattern):
+            return tree
         if not shell("pidof", PKG, check=False):
             raise RuntimeError("Le processus Android s’est arrêté")
         time.sleep(.5)
@@ -136,8 +144,7 @@ def capture(name, tree):
     if not png.startswith(b"\x89PNG") or len(png) < 5000:
         raise RuntimeError("Capture Android non valide")
     (OUT / (name + ".png")).write_bytes(png)
-    return tuple(n.get("text") or n.get("content-desc") for n in tree.iter("node")
-                 if n.get("package") == PKG)
+    check_crashes()
 
 
 def check_crashes():
@@ -147,103 +154,81 @@ def check_crashes():
         raise RuntimeError("Plantage de l’application détecté")
 
 
+def require_selected(tree, label):
+    if not any(n.get("package") == PKG and n.get("selected") == "true"
+               and label in (n.get("text"), n.get("content-desc"))
+               for n in tree.iter("node")):
+        raise RuntimeError(f"Sélection attendue absente : {label}")
+
+
+def check_no_demo(tree):
+    for node in tree.iter("node"):
+        if node.get("package") != PKG:
+            continue
+        for key in ("text", "content-desc", "hint"):
+            if re.search(r"\bd[ée]mo\b|\bd[ée]monstration|\bficti[fv]|tester la collecte|faire un essai",
+                         node.get(key, ""), re.I):
+                raise RuntimeError("Un élément de démonstration est encore visible")
+
+
+def screen(name, tab, marker):
+    tree = wait(marker)
+    require_selected(tree, tab)
+    check_no_demo(tree)
+    capture(name, tree)
+    return tree
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     boot()
-    before = install("1.2.0")
-    # L'ancienne démo utilise about:blank sur certains moteurs WebView.
-    # Placer un jeu vérifiable de contacts fictifs dans la base 1.2.0,
-    # exclusivement sur une image de test hors ligne préalablement contrôlée.
+    before = install("1.3.0", 4)
     launch()
-    capture("00-v120", wait("Synthèse"))
+    wait(r"^Accès rapides$")
+    click(r"^Réglages$")
+    require_selected(wait(r"^Clair$"), "Sombre")
+    click(r"^Clair$")
+    tree = wait(r"^Apparence$")
+    require_selected(tree, "Clair")
+    capture("01-v130-clair", tree)
+    # Quitter normalement avant l’arrêt pour laisser Android enregistrer le réglage.
+    shell("input", "keyevent", "KEYCODE_HOME")
     shell("am", "force-stop", PKG)
-    assert shell("getprop", "ro.kernel.qemu") == "1"
-    assert shell("getprop", "ro.debuggable") == "1"
-    print(adb("root").decode(), flush=True)
-    time.sleep(2)
-    adb("wait-for-device")
-    db = "/data/data/" + PKG + "/databases/local.db"
-    if shell("id", "-u") != "0":
-        raise RuntimeError("Image Android non adaptée aux fixtures de test")
-    owner = shell("stat", "-c", "%u", db)
-    if not owner.isdigit() or int(owner)<10000:
-        raise RuntimeError("Propriétaire de la base de test inattendu")
-    values = ",".join("('studio%d@example.org','demo.invalid')" % n for n in range(1,21))
-    field = "INSERT INTO contacts(mail,source) VALUES " + values + ";"
-    # Le fichier est fermé et la base ne contient que les tables neuves.
-    import sqlite3, tempfile
-    with tempfile.TemporaryDirectory() as tmp:
-        seed = Path(tmp)/"local.db"
-        adb("pull", db, str(seed))
-        con = sqlite3.connect(seed)
-        con.execute(field)
-        con.commit()
-        assert con.execute("SELECT COUNT(*) FROM contacts").fetchone()==(20,)
-        con.close()
-        adb("push", str(seed), "/data/local/tmp/test-fixture.db")
-        shell("cat /data/local/tmp/test-fixture.db > "+db)
-    shell("rm", "-f", "/data/local/tmp/test-fixture.db")
-    adb("unroot")
-    time.sleep(2)
-    adb("wait-for-device")
-    launch()
-    click("Contacts$")
-    capture("01-v120-contacts", wait(r"studio\d+@example\.org"))
-    check_crashes()
-    print("OK : 20 contacts de test sur la version 1.2.0 avant migration.",flush=True)
-    shell("am", "force-stop", PKG)
-    after = install("1.3.0")
-    if before and after and before != after:
+    check_offline()
+    after = install("1.4.0", 5)
+    if before != after:
         raise RuntimeError("Réinstallation détectée")
     launch()
-    previous = capture("02-web", wait(r"\bCollectes\b"))
-    issues = []
-    for name, label in [("03-collectes", "Collectes"), ("04-contacts", "Contacts"),
-                        ("05-reglages", "Réglages"), ("06-retour-web", "Web")]:
-        click("^"+label+"$")
-        tree = wait(r"^20 contacts$" if label=="Contacts" else None)
-        current = capture(name, tree)
-        if current == previous:
-            issues.append("Écran inchangé après appui sur " + label)
-        if label == "Contacts" and not coords(tree, r"studio\d+@example\.org"):
-            issues.append("Présence du contact 1.2.0 non confirmée après mise à jour")
-        previous = current
-        check_crashes()
-    if issues:
-        raise RuntimeError(", ".join(issues))
-    print("OK : mise à jour par-dessus la 1.2.0 et 4 écrans vérifiés.")
-    print("OK : contact fictif conservé.")
-    # Tester uniquement les données synthétiques de l'émulateur, hors ligne.
+    screen("02-v140-web", "Web", r"^Accès rapides$")
     click(r"^Réglages$")
-    click(r"^Clair$")
-    tree = wait(r"^Clair$")
-    if not any(n.get("selected") == "true" and n.get("text") == "Clair" for n in tree.iter("node")):
-        raise RuntimeError("Thème clair non sélectionné")
-    capture("07-clair", tree)
-    click(r"^Web$")
-    capture("08-clair-web", wait(r"Accès rapides"))
-    click(r"^Réglages$")
-    click(r"^Sombre$")
-    click(r"^Web$")
-    click("Tester la collecte")
-    capture("09-navigateur", wait(r"Extraire les e-mails|^Extraire$"))
-    click(r"Extraire les e-mails|^Extraire$")
-    click(r"^Lancer$")
-    capture("10-demo", wait(r"20 sur 20 détectés", timeout=48))
+    require_selected(screen("03-v140-clair", "Réglages", r"^Apparence$"), "Clair")
+    print("OK : thème clair conservé après mise à jour.", flush=True)
+
     click(r"^Contacts$")
-    wait(r"^20 contacts$")
-    click(r"^Sélectionner studio\d+@example.org$")
-    capture("11-selection", wait(r"1 sélectionné"))
-    click(r"^Exporter$")
-    capture("12-export", wait(r"Exporter 1 contact"))
-    click(r"^Annuler$")
-    click(r"^Annuler la sélection$")
-    click(r"^Rechercher un contact$")
-    shell("input", "text", "studio17")
-    capture("13-recherche", wait(r"1 contact sur 20"))
-    print("OK : recherche et export ciblé jusqu’au choix du format.")
-    check_crashes()
-    print("OK : thèmes et démonstration vérifiés.")
+    screen("04-contacts", "Contacts", r"^Aucun contact$")
+    click(r"^Collectes$")
+    screen("05-collectes", "Collectes", r"^Aucune collecte enregistrée$")
+    click(r"^Ouvrir le navigateur$")
+    screen("06-navigateur", "Web", r"^Menu du navigateur$")
+    click(r"^Menu du navigateur$")
+    menu = wait(r"^Navigateur$")
+    check_no_demo(menu)
+    capture("07-menu", menu)
+    shell("input", "keyevent", "KEYCODE_BACK")
+    wait(r"^Accès rapides$")
+    click(r"^Contacts$")
+    wait(r"^Aucun contact$")
+    click(r"^Web$")
+    screen("08-retour-web", "Web", r"^Profils et contacts$")
+    click(r"^Profils et contacts$")
+    panel = wait(r"^ActuIA$")
+    for label in ("Profils et contacts", "Presse-citron", "Page contact", "Profil X"):
+        if not coords(panel, "^" + re.escape(label) + "$"):
+            raise RuntimeError(f"Élément du panneau de profils absent : {label}")
+    check_no_demo(panel)
+    capture("09-profils", panel)
+    check_offline()
+    print("OK : mise à jour 1.3.0 → 1.4.0, quatre onglets, menu et profils hors ligne.")
 
 
 if __name__ == "__main__":

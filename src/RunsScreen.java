@@ -183,15 +183,11 @@ final class RunsScreen {
         h.fixed(panel,badge,56,56);
         TextView title=text("Aucune collecte enregistrée",17,h.white,true);
         title.setGravity(Gravity.CENTER);add(panel,title,12);
-        String msg=h.active?"Seules les collectes terminées hors démo sont enregistrées.":
-                "Essaie avec 20 contacts fictifs. Ils resteront séparés de ton carnet et du journal.";
+        String msg=h.active?"La collecte apparaîtra ici une fois terminée.":
+                "Ouvre une page autorisée, puis touche « Extraire ». Le journal affichera le site et le nombre de nouveaux contacts.";
         TextView desc=text(msg,14,h.grey,false);desc.setGravity(Gravity.CENTER);
         desc.setLineSpacing(dp(2),1);add(panel,desc,6);
-        if(!h.active){
-            TextView demo=h.btn("Essayer la démo",false,h::demo);
-            demo.setTextColor(h.cyan);demo.setMinHeight(dp(48));
-            add(panel,demo,16);
-        }
+        if(!h.active)ProfileDirectory.addShortcut(h,panel);
         add(page,panel,8);
     }
     private void history(ArrayList<Run> rows){

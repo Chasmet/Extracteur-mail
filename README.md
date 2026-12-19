@@ -1,16 +1,36 @@
 # Extracteur Mail · Sync 30 Numérique
 
-## Version 1.3.0 (versionCode 4)
+## Version 1.4.0 (versionCode 5)
 
 Le canal personnel reste GitHub Releases. Depuis la 1.2.0, ouvrir les réglages, rechercher la mise à jour et confirmer son installation dans Android. Garder l’application en place pour préserver les données. Ne jamais désinstaller pour changer de version.
+
+### Profils et contacts
+
+Ouvrir **Web → Profils et contacts**. Le panneau réunit sept médias français et anglophones qui indiquent une adresse professionnelle sur leur site. Les profils X sont référencés par les médias. La visibilité des comptes, la disponibilité des adresses et la délivrabilité peuvent changer.
+
+- **Page contact** ouvre la page officielle dans l’application. Lire les consignes du média et choisir uniquement les coordonnées adaptées. La lecture de la page nécessite une action et une confirmation. Elle est réservée aux sources autorisées.
+- **Profil X** ouvre le profil via Android. Les adresses de connexion des abonnés ne sont pas publiées par X. Le panneau ne comporte aucun parcours automatique des abonnés ni import de contacts.
+- Pour revenir au panneau depuis une page, utiliser le menu du navigateur.
+
+| Média | Profil de la marque | Contact officiel |
+| --- | --- | --- |
+| ActuIA | [X](https://x.com/actuiafr) | [IA et partenariats](https://www.actuia.com/contact/) |
+| Presse-citron | [X](https://x.com/pressecitron) | [Partenariats](https://www.presse-citron.net/contact/) |
+| BlogNT | [X](https://x.com/BlogNT) | [Actualité numérique](https://www.blog-nouvelles-technologies.fr/contact/) |
+| Begeek | [X](https://x.com/begeek) | [Presse](https://www.begeek.fr/contact) |
+| Android Authority | [X](https://x.com/AndroidAuth) | [Applications et sponsoring](https://www.androidauthority.com/contact/) |
+| 9to5Google | [X](https://x.com/9to5google) | [Android](https://9to5google.com/contact/) |
+| 9to5Mac | [X](https://x.com/9to5mac) | [Logiciels](https://9to5mac.com/contact/) |
+
+Les pages de contact sont des sources d’information. La présence d’une adresse sur un site public ne vaut pas accord pour recevoir de la publicité. [Règles de X](https://help.x.com/fr/rules-and-policies/x-automation) et [recommandations de la CNIL](https://www.cnil.fr/fr/la-prospection-commerciale-par-courrier-electronique-sms-mms-et-automate-dappel).
 
 ### Utilisation
 
 - **Web** — Recherche ou adresse dans un seul champ, huit raccourcis, historique et favoris. Le compteur ouvre les onglets. « Agrandir la page » masque les commandes du bas jusqu’au retour Android ou à « Afficher les commandes ». Le menu donne accès au mode ordinateur, à la traduction et aux autres outils. Sur une page, les commandes de lecture et de navigation se placent en bas.
-- **Collectes** — Totaux locaux et journal des 50 dernières collectes réelles de cette version. Le journal contient le domaine, la date, les compteurs et le motif d’arrêt. Les anciennes collectes gardent leur compteur global. Quitter le Web suspend la collecte, la reprise reste manuelle. La démonstration utilise 20 adresses fictives et ne les ajoute plus aux contacts.
+- **Collectes** — Totaux locaux et journal des 50 dernières collectes réelles de cette version. Le journal contient le domaine, la date, les compteurs et le motif d’arrêt. Les anciennes collectes gardent leur compteur global. Quitter le Web suspend la collecte, la reprise reste manuelle.
 - **Contacts** — Recherche, filtre par source, tri et sélection par appui long ou sur l’initiale. Exporter une sélection ou les résultats visibles en CSV ou TXT. Chaque suppression demande confirmation.
 - **Réglages** — Thème sombre par défaut, clair ou système, taille du texte web de 85 à 130 %, mises à jour intégrées et gestion des sessions. Désactiver l’historique n’efface ni les onglets ouverts ni les favoris.
-- Les adresses de démonstration enregistrées avec une version antérieure sont conservées comme les autres contacts. Le filtre par source permet de les retrouver.
+- La démo a été retirée. Les adresses de démo des anciennes versions restent en base, hors liste, recherche, compteurs de contacts et exports. Les domaines réservés aux exemples et aux environnements locaux sont filtrés à la lecture et à l’insertion. Le compteur historique global des collectes est conservé, y compris les sessions anciennes dont la source est inconnue.
 
 ### Environnement
 
@@ -21,13 +41,12 @@ Le canal personnel reste GitHub Releases. Depuis la 1.2.0, ouvrir les réglages,
 - L’automatisation ne contourne pas les protections du site. Certains sites bloquent les WebViews ou leurs échanges d’authentification.
 - APK signée avec le même certificat de test que la 1.0.0 : SHA-256 42d84fdf0e45ee4f2a892b529fd9f84a5d56bb600d6a7089b125ee4fce477fee.
 - Mise à jour intégrée : vérification publique de la dernière GitHub Release au démarrage/reprise (temporisation 15 min), puis chaque heure si l’application est ouverte et l’option activée. Téléchargement dans le stockage privé avec progression et annulation. Validation de la taille, SHA-256 si publié, package, versionCode et certificat identiques à l’application installée. Une URI content:// à lecture seule est accordée à l’installateur Android. L’utilisateur confirme l’autorisation d’installation et la mise à jour. Pas de service de vérification en arrière-plan lorsque l’application est fermée.
-- Usage personnel de test. Aucune soumission Google Play.
+- Distribution personnelle par GitHub. Aucune soumission Google Play.
 - Test de parsing d'e-mails, déduplication et export ; test des URL et recherches ; compilation et signature. Tests de comparaison numérique des versions, validation des URL officielles, restrictions des redirections, empreintes SHA-256. Les essais de téléchargement intégré et d’installation sur appareil sont à compléter.
 - Ne pas déposer les clés de signature dans Git. La Release et l'artefact contiennent la même APK de distribution signée.
 
 Construction : `build.sh`. Variables `TOOLS`, `BUILD_TOOLS`, `ANDROID_JAR`, `KEYSTORE` et `STOREPASS`. Voir le workflow CI. La CI de contrôle possède une clé éphémère distincte, ses APK ne sont pas distribuées.
 
-
 ### Contrôles Android
 
-Le scénario de qa/smoke.py utilise un émulateur jetable Android 15 hors ligne. Il installe la version 1.2.0, charge 20 contacts de test dans sa base sur une image de développement Android jetable, puis installe la 1.3.0 par-dessus. Les captures, les éventuels avertissements et les diagnostics sont conservés dans les artefacts du test. La création du fichier par le sélecteur système, la connexion à des sites externes et la confirmation de l’installateur interactif nécessitent des essais séparés.
+Le scénario de qa/smoke.py utilise un émulateur Android 15 hors ligne avec les deux APK de distribution. Il vérifie l’installation de la 1.4.0 sur la 1.3.0, la conservation du thème, les quatre onglets, le menu et l’accès au panneau de profils. Il n’insère aucun contact. L’ouverture des sites sur le téléphone, les échanges de connexion, les sélecteurs de fichiers et le programme d’installation interactif restent à contrôler sur appareil.

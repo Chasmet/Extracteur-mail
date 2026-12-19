@@ -1,11 +1,9 @@
-name: Test Android 15 (migration 1.2.0 → 1.3.0)
+name: Android 15 hors ligne (migration 1.3.0 → 1.4.0)
 'on':
   push:
-    branches: ['ui/1.3.0']
+    branches: ['profils/1.4.0']
     paths:
-      - 'dist/Extracteur-Mail-1.3.0.apk'
-      - '.github/workflows/emulator.yml'
-      - 'qa/smoke.py'
+      - 'dist/Extracteur-Mail-1.4.0.apk'
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,13 +15,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Vérifier les signatures des deux APK de distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$signer"
+          cert=42d84fdf0e45ee4f2a892b529fd9f84a5d56bb600d6a7089b125ee4fce477fee
+          for version in 1.3.0 1.4.0; do
+            apk="dist/Extracteur-Mail-$version.apk"
+            "$signer" verify --print-certs "$apk" | tee "$RUNNER_TEMP/cert-$version"
+            grep -Fx "Signer #1 certificate SHA-256 digest: $cert" "$RUNNER_TEMP/cert-$version"
+          done
       - name: Préparer Android 15 et KVM
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p captures
           test -c /dev/kvm
-          sudo chmod 666 /dev/kvm
+          sudo chown "$(id -u)" /dev/kvm
           sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           tools="$(find -L "$sdk/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -n 1)"
           test -x "$tools"
@@ -40,23 +50,31 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s/qa35.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa35.ini"
           emulator -list-avds | grep -Fx qa35
           emulator -accel-check
-      - name: Installation, migration et navigation sur téléphone virtuel
+      - name: Installer et mettre à jour sans accès réseau
         shell: bash
         run: |
           set -euo pipefail
+          # Seule la boucle locale relie ADB à l’émulateur. Ni carte externe ni route.
+          sudo unshare --net -- bash -euc '
+            ip link set lo up
+            exec runuser -u "$1" -- env PATH="$2" ANDROID_HOME="$3" ANDROID_AVD_HOME="$4" bash -se
+          ' -- "$(id -un)" "$PATH" "$ANDROID_HOME" "$ANDROID_AVD_HOME" <<'OFFLINE'
+          set -euo pipefail
+          test "$(ip -o link show | awk -F ': ' '{print $2}')" = "lo"
           export ANDROID_SERIAL=emulator-5554
           adb start-server
           emulator -avd qa35 -port 5554 -accel on -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -camera-back none -camera-front none -cores 2 -memory 3072 >captures/emulator.log 2>&1 &
           pid=$!
-          trap 'timeout 6 adb emu kill || true' EXIT
+          trap 'timeout 6 adb emu kill || true; adb kill-server || true' EXIT
           sleep 6
           if ! kill -0 "$pid"; then tail -60 captures/emulator.log; exit 1; fi
           python3 qa/smoke.py
+          OFFLINE
       - name: Captures Android et rapports de navigation
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Captures-Android-15-1.3.0
+          name: Captures-Android-15-1.4.0
           path: captures/
           if-no-files-found: warn
           retention-days: 7

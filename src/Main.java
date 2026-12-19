@@ -20,7 +20,7 @@ import java.net.*;
 import org.json.*;
 
 public class Main extends Activity {
- static final String VERSION="1.3.0";
+ static final String VERSION="1.4.0";
  AppUpdater updater;
  int bg,card,cyan,white,grey,muted,green,danger,tint;
  boolean light,imeOpen,focusMode;
@@ -121,7 +121,7 @@ public class Main extends Activity {
  }
  void fixed(LinearLayout row,View v,int w,int h){row.addView(v,new LinearLayout.LayoutParams(dp(w),dp(h)));}
  void note(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
- int count(){return (int)DatabaseUtils.queryNumEntries(db,"contacts");}
+ int count(){return (int)DatabaseUtils.queryNumEntries(db,"contacts",ContactPolicy.visibleWhere(),null);}
  void detach(View v){if(v!=null&&v.getParent() instanceof ViewGroup)((ViewGroup)v.getParent()).removeView(v);}
  boolean selected(BrowserTab b){return !tabs.isEmpty()&&current()==b;}
 
@@ -292,9 +292,8 @@ public class Main extends Activity {
  String host(String url){
   String name=Uri.parse(url).getHost();
   if(name==null)return "";
-  return name.equals("demo.invalid")?"Démonstration":name.replaceFirst("^www\\.","");
+  return name.replaceFirst("^www\\.","");
  }
- boolean demoPage(){return "https://demo.invalid/".equals(current().url);}
  EditText searchField(String hint){
   EditText e=new EditText(this);
   e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -354,7 +353,7 @@ public class Main extends Activity {
   BrowserTab b=current();b.view.stopLoading();b.home=true;b.busy=false;b.error="";b.loaded=false;syncPage(b);hideKeyboard();refreshBrowser();persistTabs();
  }
  void backPage(){
-  if(!current().home&&!demoPage()&&current().view.canGoBack()){current().view.goBack();return;}
+  if(!current().home&&current().view.canGoBack()){current().view.goBack();return;}
   if(!current().home){homePage();return;}show(0);
  }
  void reloadPage(){BrowserTab b=current();if(b.home){refreshBrowser();return;}if(!b.error.isEmpty()&&BrowserInput.safeHttps(b.url)){loadTab(b,b.url);return;}b.view.reload();}
@@ -364,7 +363,7 @@ public class Main extends Activity {
    b.view.getSettings().setUserAgentString(ua);b.view.getSettings().setLoadWithOverviewMode(true);
   }else b.view.getSettings().setUserAgentString(b.ua);
  }
- void toggleDesktop(){BrowserTab b=current();b.desktop=!b.desktop;useDesktop(b);persistTabs();if(!b.home&&!demoPage())reloadPage();show(1);note(b.desktop?"Mode ordinateur":"Mode mobile");}
+ void toggleDesktop(){BrowserTab b=current();b.desktop=!b.desktop;useDesktop(b);persistTabs();if(!b.home)reloadPage();show(1);note(b.desktop?"Mode ordinateur":"Mode mobile");}
  void loadTab(BrowserTab b,String u){
   if(!BrowserInput.safeHttps(u)){note("Cette adresse ne peut pas être ouverte.");return;}
   if(active)finishScan("Nouvelle navigation");
@@ -420,22 +419,23 @@ public class Main extends Activity {
  void browserMenu(){
   Sheet s=new Sheet("Navigateur");BrowserTab b=current();
   if(tabs.size()<8)s.option("plus","Nouvel onglet",this::addTab);
-  if(!b.home&&!demoPage()){
+  if(!b.home){
    boolean favorite=DatabaseUtils.queryNumEntries(db,"favorites","url=?",new String[]{b.url})>0;
    s.option(favorite?"star-filled":"star",favorite?"Retirer des favoris":"Ajouter aux favoris",()->{
     if(favorite){db.delete("favorites","url=?",new String[]{b.url});note("Favori retiré");}else addFavorite();
    });
   }
   s.option("history","Historique",()->showSaved(false));s.option("star","Favoris",()->showSaved(true));
-  if(b.home||!demoPage())s.option(b.desktop?"smartphone":"monitor",b.desktop?"Passer en mode mobile":"Mode ordinateur",this::toggleDesktop);
-  if(!b.home&&!demoPage()){
+  s.option(b.desktop?"smartphone":"monitor",b.desktop?"Passer en mode mobile":"Mode ordinateur",this::toggleDesktop);
+  if(!b.home){
    s.option(focusMode?"minimize":"maximize",focusMode?"Afficher les commandes":"Agrandir la page",()->{focusMode=!focusMode;chrome();});
    s.option("translate","Traduire en français",this::translatePage);
    s.option("copy","Copier l’adresse",()->{((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("URL",b.url));note("Adresse copiée");});
    s.option("external-link","Ouvrir dans un autre navigateur",()->external(b.url));
   }
   s.option("mic","Recherche vocale",this::voiceSearch);
-  s.option("play","Démonstration",this::demo);s.option("settings","Réglages",()->show(3));s.open();
+  s.option("users","Profils et contacts",()->ProfileDirectory.open(this));
+  s.option("settings","Réglages",()->show(3));s.open();
  }
  void voiceSearch(){
   Intent i=new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
@@ -525,7 +525,8 @@ public class Main extends Activity {
   fixed(search,mic,48,48);add(page,search,20);
   LinearLayout shortcuts=line(true);flex(shortcuts,quick("history","Historique",()->showSaved(false)));fixed(shortcuts,new Space(this),10,1);
   flex(shortcuts,quick("star","Favoris",()->showSaved(true)));add(page,shortcuts,12);
-  add(page,text("Accès rapides",19,white),26);
+  ProfileDirectory.addShortcut(this,page);
+  add(page,text("Accès rapides",19,white),20);
   for(int j=0;j<2;j++){
    LinearLayout row=line(true);row.setGravity(Gravity.TOP);
    for(int k=0;k<4;k++){
@@ -537,7 +538,7 @@ public class Main extends Activity {
     touch(tile,()->go("https://"+SITES[i]));flex(row,tile);
    }add(page,row,16);
   }
-  String previous=current().url;boolean recover=BrowserInput.safeHttps(previous)&&!demoPage();
+  String previous=current().url;boolean recover=BrowserInput.safeHttps(previous);
   if(recover||DatabaseUtils.queryNumEntries(db,"history")>0){
    LinearLayout head=line(true);flex(head,text("Reprendre",19,white));TextView all=label("Tout voir",14,cyan);all.setMinHeight(dp(46));all.setGravity(Gravity.CENTER);touch(all,()->showSaved(false));head.addView(all);add(page,head,14);
    if(recover)recent(page,previous,current().title,true);
@@ -545,13 +546,6 @@ public class Main extends Activity {
     while(c.moveToNext())recent(page,c.getString(0),c.getString(1),false);
    }
   }
-  LinearLayout demoBlock=line(true);GradientDrawable fill=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff173e4b,0xff14253c});fill.setCornerRadius(dp(20));demoBlock.setBackground(fill);
-  pad(demoBlock,16,18);
-  ImageView scan=glyph("scan",0xff70ede1);fixed(demoBlock,scan,30,30);
-  LinearLayout words=line(false);words.setPadding(dp(15),0,dp(4),0);
-  TextView heading=text("Tester la collecte",17,0xfff6fbff);heading.setTypeface(Typeface.DEFAULT_BOLD);add(words,heading,0);
-  add(words,text("20 contacts fictifs, sans sauvegarde",13,0xffb8d3df),5);
-  flex(demoBlock,words);fixed(demoBlock,glyph("arrow-right",0xff76f0de),22,22);touch(demoBlock,this::demo);add(page,demoBlock,25);
   return scroll;
  }
  void recent(LinearLayout page,String u,String title,boolean resume){
@@ -568,28 +562,15 @@ public class Main extends Activity {
   TextView err=text(b.error,13,grey);err.setMaxLines(3);add(l,err,10);
   add(l,btn("Réessayer",true,()->loadTab(b,b.url)),24);add(l,btn("Ouvrir dans un autre navigateur",false,()->external(b.url)),8);add(l,btn("Accueil web",false,this::homePage),8);return scroll;
  }
- void demo(){
-  focusMode=false;
-  if(active)finishScan("Nouvelle page");
-  if(tab!=1)show(1);
-  if(!demoPage()&&(!current().home||BrowserInput.safeHttps(current().url))){
-   if(tabs.size()>=8){note("Ferme un onglet pour lancer la démo.");return;}
-   addTab();
-  }
-  BrowserTab b=current();message="";b.home=false;b.error="";b.loaded=false;b.busy=true;b.url="https://demo.invalid/";b.title="Démonstration";syncPage(b);refreshBrowser();
-  StringBuilder html=new StringBuilder("<meta name='viewport' content='width=device-width, initial-scale=1'><title>Démonstration</title><style>body{background:"+(light?"#f4f7fb;color:#142335":"#0c111a;color:#edf4fa")+";font:16px sans-serif;margin:20px}p{border-radius:16px;background:"+(light?"white":"#19222f")+";padding:14px;margin:9px 0;line-height:1.55}small{color:"+(light?"#006f73":"#54e2d9")+";font-size:14px}</style><body><h2>Annuaire fictif</h2>Appuie sur « Extraire » pour faire un essai. Rien ne sera enregistré.");
-  for(int i=1;i<=20;i++)html.append("<p>Studio "+i+"<br><small>studio"+i+"@example.org</small></p>");
-  b.view.loadDataWithBaseURL(b.url,html+"</body>","text/html","UTF-8",b.url);
- }
  void controls(){
   if(tab!=1||tools==null||status==null)return;tools.removeAllViews();
   if(current().home){status.setText("");chrome();return;}
   if(!active){
    status.setText(message);status.setClickable(false);
-   if(!message.isEmpty()&&!demoPage()){status.setOnClickListener(v->show(2));status.setClickable(true);}
+   if(!message.isEmpty()){status.setOnClickListener(v->show(2));status.setClickable(true);}
    fixed(tools,icon("arrow-left","Page précédente",this::backPage),48,48);
    ImageButton next=icon("arrow-right","Page suivante",()->web.goForward());next.setEnabled(web.canGoForward());next.setAlpha(next.isEnabled()?1f:.38f);fixed(tools,next,48,48);
-   fixed(tools,icon("refresh-cw","Actualiser",()->{if(demoPage())demo();else reloadPage();}),48,48);
+   fixed(tools,icon("refresh-cw","Actualiser",this::reloadPage),48,48);
    TextView launch=btn("Extraire",true,this::start);launch.setContentDescription("Extraire les e-mails");launch.setMinHeight(dp(44));
    if(getResources().getConfiguration().screenWidthDp>=360){
     LinearLayout group=line(true);group.setGravity(Gravity.CENTER);style(group,cyan);
@@ -597,7 +578,7 @@ public class Main extends Activity {
     launch.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);group.setContentDescription("Extraire les e-mails");group.addView(launch);touch(group,this::start);group.setEnabled(ready&&!loading);group.setAlpha(group.isEnabled()?1f:.44f);put(tools,group,-2,1);
    }else{launch.setEnabled(ready&&!loading);launch.setAlpha(launch.isEnabled()?1f:.45f);put(tools,launch,-2,1);}
   }else{
-   status.setClickable(false);status.setText((paused?"En pause":site.equals("demo.invalid")?"Démo":"En cours")+"  ·  "+added+(added==1?" trouvé":" trouvés")+(site.equals("demo.invalid")?"":"  ·  "+dupes+(dupes==1?" doublon":" doublons")));
+   status.setClickable(false);status.setText((paused?"En pause":"En cours")+"  ·  "+added+(added==1?" trouvé":" trouvés")+"  ·  "+dupes+(dupes==1?" doublon":" doublons"));
    TextView resume=btn(paused?"Reprendre":"Pause",true,()->{if(paused){paused=false;controls();scan(++epoch);}else pauseScan();});put(tools,resume,-2,1);
    put(tools,btn("Arrêter",false,()->finishScan("Arrêt manuel")),-2,1);
   }
@@ -606,9 +587,8 @@ public class Main extends Activity {
  void start(){
   if(!ready||loading||current().home||web.getUrl()==null){note("Attends le chargement de la page.");return;}
   String url=web.getUrl();
-  boolean demo=demoPage();
-  new AlertDialog.Builder(this).setTitle(demo?"Lancer la démonstration ?":"Collecter sur "+host(url)+" ?")
-   .setMessage(demo?"Les adresses fictives seront comptées sans être ajoutées aux contacts.":"La page défilera pour relever les adresses affichées et les liens de contact, sans ouvrir les profils individuels. Lance la collecte uniquement si tu y es autorisé.")
+  new AlertDialog.Builder(this).setTitle("Collecter sur "+host(url)+" ?")
+   .setMessage("La page défilera pour relever les adresses affichées et les liens de contact. Seule la page ouverte sera lue. Lance la collecte uniquement si tu y es autorisé.")
    .setNegativeButton("Annuler",null).setPositiveButton("Lancer",(d,i)->{
     if(!url.equals(web.getUrl())||active||tab!=1||!ready)return;
     site=Uri.parse(url).getHost();if(site==null)return;
@@ -619,15 +599,11 @@ public class Main extends Activity {
  void finishScan(String reason){
   if(!active)return;
   active=paused=false;epoch++;
-  if(site.equals("demo.invalid")){
-   message="Démo · "+added+" sur 20 détectés · aucun ajout";
-  }else{
    prefs.edit().putInt("runs",prefs.getInt("runs",0)+1).apply();
    ContentValues row=new ContentValues();row.put("site",site);row.put("added",added);row.put("dupes",dupes);row.put("finished",System.currentTimeMillis());row.put("reason",reason);
    db.insert("runs",null,row);
    db.execSQL("DELETE FROM runs WHERE rowid NOT IN (SELECT rowid FROM runs ORDER BY finished DESC LIMIT 50)");
    message=reason+"  ·  +"+added+(added==1?" contact":" contacts")+"  ·  "+dupes+(dupes==1?" doublon":" doublons");
-  }
   controls();
  }
  void scan(int token){
@@ -647,8 +623,7 @@ public class Main extends Activity {
        if(epoch!=token)return;
        db.beginTransaction();
        try{
-        for(String e:found)if(seen.add(e)){
-         if(source.equals("demo.invalid")){added++;continue;}
+        for(String e:found)if(ContactPolicy.accepts(e,source)&&seen.add(e)){
          ContentValues v=new ContentValues();v.put("mail",e);v.put("source",source);
          if(db.insertWithOnConflict("contacts",null,v,SQLiteDatabase.CONFLICT_IGNORE)<0)dupes++;else added++;
         }db.setTransactionSuccessful();

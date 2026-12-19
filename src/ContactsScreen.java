@@ -215,8 +215,9 @@ final class ContactsScreen {
             ArrayList<Row> result=new ArrayList<>();ArrayList<String> domains=new ArrayList<>();
             int all=0;
             try{
+                String where=" WHERE "+ContactPolicy.visibleWhere();
                 if(refreshSources){
-                    try(Cursor c=h.db.rawQuery("SELECT source,COUNT(*) FROM contacts GROUP BY source ORDER BY source COLLATE NOCASE",null)){
+                    try(Cursor c=h.db.rawQuery("SELECT source,COUNT(*) FROM contacts"+where+" GROUP BY source ORDER BY source COLLATE NOCASE",null)){
                         while(c.moveToNext()){
                             if(generation!=ticket)return;
                             all+=c.getInt(1);
@@ -226,7 +227,6 @@ final class ContactsScreen {
                 }
                 String target=refreshSources&&!domains.contains(filter)?"":filter;
                 List<String> args=new ArrayList<>();
-                String where=" WHERE mail IS NOT NULL AND mail <> ''";
                 if(!target.isEmpty()){where+=" AND source=?";args.add(target);}
                 if(!needle.isEmpty()){
                     where+=" AND (instr(lower(mail),?)>0 OR instr(lower(source),?)>0)";
@@ -447,7 +447,7 @@ final class ContactsScreen {
         }
         void bind(Row r){
             item=r;boolean chosen=selected.contains(r.mail);
-            email.setText(r.mail);host.setText(r.source.isEmpty()?"Source inconnue":r.source.equals("demo.invalid")?"Démonstration":r.source);
+            email.setText(r.mail);host.setText(r.source.isEmpty()?"Source inconnue":r.source);
             int accent=(r.mail.hashCode()&1)==0?h.cyan:blend(h.cyan,h.white,.48f);
             avatar.setText(chosen?"✓":r.mail.substring(0,1).toUpperCase(Locale.ROOT));
             avatar.setContentDescription((chosen?"Désélectionner ":"Sélectionner ")+r.mail);
