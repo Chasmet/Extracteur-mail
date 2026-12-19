@@ -15,9 +15,10 @@ jobs:
         run: |
           set -eu
           export TOOLS="$RUNNER_TEMP"
-          export BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
-          export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
-          sdkmanager 'build-tools;35.0.0' 'platforms;android-35'
+          curl -fsSL https://dl.google.com/android/repository/build-tools_r35_linux.zip -o "$TOOLS/tools.zip"
+          curl -fsSL https://dl.google.com/android/repository/platform-35_r02.zip -o "$TOOLS/platform.zip"
+          unzip -qo "$TOOLS/tools.zip" -d "$TOOLS"
+          unzip -qo "$TOOLS/platform.zip" -d "$TOOLS"
           curl -fsSL https://repo.maven.apache.org/maven2/org/jsoup/jsoup/1.18.3/jsoup-1.18.3.jar -o "$TOOLS/jsoup.jar"
           curl -fsSL https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.39.0/ecj-3.39.0.jar -o "$TOOLS/ecj.jar"
           echo "5be1ccd3228ae5fd6eed1bd6d827bac2bc65b91c20e9957d16ea65f739f15302  $TOOLS/jsoup.jar" | sha256sum -c
