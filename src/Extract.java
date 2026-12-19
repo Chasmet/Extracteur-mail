@@ -41,6 +41,7 @@ public final class Extract {
     public static Set<String> parseText(String text) {
         Set<String> emails = new LinkedHashSet<>();
         if (text == null || text.isEmpty()) return emails;
+        text = text.replace('\u00a0',' ').replace('\u202f',' ');
         if (text.indexOf('[') >= 0 || text.indexOf('(') >= 0) {
             text = DOT.matcher(AT.matcher(text).replaceAll("@")).replaceAll(".");
         }
@@ -86,7 +87,10 @@ public final class Extract {
 
     private static void add(Set<String> emails, String address) {
         if (address.length() <= 254 && !address.contains("..") && !address.contains(".@"))
-            emails.add(address.toLowerCase(Locale.ROOT));
+        {
+            String normalized = address.toLowerCase(Locale.ROOT);
+            if (PublicTld.recognized(normalized)) emails.add(normalized);
+        }
     }
 
     public static String csv(String val) { return "\""+val.replace("\"","\"\"")+"\""; }

@@ -37,6 +37,8 @@ public class Test {
                 + "a@@test.org bad.@example.fr .bad@example.fr a@bad-.org a@-bad.org "
                 + "x@example.fr.99 y@example.fr..com z@example.fr_invalid bad@localhost"));
         check(Extract.parseText("contact (@) exemple [dot] fr"),"contact@exemple.fr");
+        check(Extract.parseText("contact\u00a0(@)\u202fexemple [dot] fr"),"contact@exemple.fr");
+        check(Extract.parseText("roman@exemple.introuvable contact@exemple.frSUITE"));
         check(Extract.parseText(null));
         check(Extract.parseText(""));
         String big = new String(new char[64]).replace('\0', 'a');

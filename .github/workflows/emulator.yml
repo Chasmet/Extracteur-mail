@@ -52,18 +52,26 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s/qa35.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa35.ini"
           emulator -list-avds | grep -Fx qa35
           emulator -accel-check
-      - name: Installation, migration et navigation sur téléphone virtuel
+      - name: Installer et mettre à jour sans accès réseau
         shell: bash
         run: |
           set -euo pipefail
+          # Seule la boucle locale relie ADB à l’émulateur. Ni carte externe ni route.
+          sudo unshare --net -- bash -euc '
+            ip link set lo up
+            exec runuser -u "$1" -- env PATH="$2" ANDROID_HOME="$3" ANDROID_AVD_HOME="$4" bash -se
+          ' -- "$(id -un)" "$PATH" "$ANDROID_HOME" "$ANDROID_AVD_HOME" <<'OFFLINE'
+          set -euo pipefail
+          test "$(ip -o link show | awk -F ': ' '{print $2}')" = "lo"
           export ANDROID_SERIAL=emulator-5554
           adb start-server
           emulator -avd qa35 -port 5554 -accel on -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -camera-back none -camera-front none -cores 2 -memory 3072 >captures/emulator.log 2>&1 &
           pid=$!
-          trap 'timeout 6 adb emu kill || true' EXIT
+          trap 'timeout 6 adb emu kill || true; adb kill-server || true' EXIT
           sleep 6
           if ! kill -0 "$pid"; then tail -60 captures/emulator.log; exit 1; fi
           python3 qa/smoke.py
+          OFFLINE
       - name: Captures Android et rapports de navigation
         uses: actions/upload-artifact@v4
         if: always()
