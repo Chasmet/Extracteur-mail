@@ -1,6 +1,11 @@
 # Extracteur Mail · Sync 30 Numérique
 
-## Version 1.5.0 (versionCode 6)
+## Version 1.6.0 (versionCode 7)
+
+### Nouveautés de la 1.6.0
+
+Trois boutons visibles dans Contacts : Tout sélectionner (ou désélectionner), Tout copier et Tout effacer. Si un filtre est actif, les actions concernent uniquement ses résultats. Si une sélection manuelle existe, Copier et Effacer affichent son nombre de contacts. La suppression demande toujours une confirmation avec le nombre exact. Les contacts d’autres filtres sont conservés. Une grande liste dépassant la capacité de copie est exportable en TXT.
+
 
 Le canal personnel reste GitHub Releases. Depuis la 1.2.0, ouvrir les réglages, rechercher la mise à jour et confirmer son installation dans Android. Garder l’application en place pour préserver les données. Ne jamais désinstaller pour changer de version.
 
@@ -57,3 +62,5 @@ Construction : `build.sh`. Variables `TOOLS`, `BUILD_TOOLS`, `ANDROID_JAR`, `KEY
 ### Contrôles Android
 
 Le scénario de qa/smoke.py utilise un émulateur Android 15 hors ligne. Il vérifie la mise à niveau depuis la 1.3.0 avec passage par la 1.4.0 si disponible. Il contrôle notamment la conservation des données synthétiques, les quatre écrans, les thèmes, les raccourcis, le filtrage des exemples, la recherche, un import confirmé, les doublons et le choix du format d’export par opération. Les tests de page utilisent une page synthétique locale dans Chrome. Les connexions aux sites réels, la création du fichier par le sélecteur système et l’installation interactive nécessitent des essais séparés.
+
+La suite qa/bulk.py vérifie sur un émulateur isolé la migration 1.5.0 → 1.6.0, les trois commandes visibles, la copie par collage de contrôle, l’annulation de la suppression, la suppression filtrée puis la suppression de tous les contacts visibles. Les 20 anciennes lignes de démonstration doivent rester intactes.

@@ -20,7 +20,7 @@ import java.net.*;
 import org.json.*;
 
 public class Main extends Activity {
- static final String VERSION="1.5.0";
+ static final String VERSION="1.6.0";
  AppUpdater updater;
  int bg,card,cyan,white,grey,muted,green,danger,tint;
  boolean light,imeOpen,focusMode;

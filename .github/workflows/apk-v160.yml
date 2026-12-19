@@ -1,0 +1,44 @@
+name: Distribution signée Extracteur Mail 1.6.0
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'dist/Extracteur-Mail-1.6.0.apk'
+      - '.github/workflows/apk-v160.yml'
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Vérifier la distribution signée
+        run: |
+          set -euo pipefail
+          file=dist/Extracteur-Mail-1.6.0.apk
+          echo "71b09958b0a1a5b086dd3f521d34fbe2c18c9cc10b13edc69b328c621caafc73  $file" | sha256sum -c
+          unzip -tq "$file"
+          build="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          "$build" verify --print-certs "$file" | tee /tmp/cert
+          grep -F 'certificate SHA-256 digest: 42d84fdf0e45ee4f2a892b529fd9f84a5d56bb600d6a7089b125ee4fce477fee' /tmp/cert
+          "$(dirname "$build")/aapt" dump badging "$file" >/tmp/pkg
+          grep -F "package: name='com.sync30.extracteurmail' versionCode='7' versionName='1.6.0'" /tmp/pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Extracteur-Mail-1.6.0
+          path: dist/Extracteur-Mail-1.6.0.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publier la mise à jour personnelle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create v1.6.0 dist/Extracteur-Mail-1.6.0.apk --target "$GITHUB_SHA" --title "Extracteur Mail 1.6.0" --notes "Trois boutons visibles dans Contacts : Tout sélectionner, Tout copier et Tout effacer. Si un filtre est actif, seules les adresses du filtre ou de la sélection sont concernées. Confirmation avant suppression. Installe la mise à jour sans désinstaller l’application."
+          gh release view v1.6.0 --json assets,tagName,isDraft,isPrerelease --jq '.tagName, .assets[].name'
+          mkdir -p "$RUNNER_TEMP/controle-distribution"
+          gh release download v1.6.0 --pattern 'Extracteur-Mail-1.6.0.apk' --dir "$RUNNER_TEMP/controle-distribution"
+          cmp dist/Extracteur-Mail-1.6.0.apk "$RUNNER_TEMP/controle-distribution/Extracteur-Mail-1.6.0.apk"
+          test "$(gh api repos/${{ github.repository }}/releases/latest --jq .tag_name)" = v1.6.0

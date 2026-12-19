@@ -45,7 +45,7 @@ final class ContactsScreen {
     private List<Row> rows=Collections.emptyList(), pendingExport;
     private List<String> sources=Collections.emptyList();
     private LinearLayout header, filters;
-    private TextView title, export, domain, order, summary, progressText;
+    private TextView title, export, domain, order, summary, progressText, selectAll, copyAll, deleteAll;
     private ProgressBar progress;
     private ImageButton clear, menu, closeSelection, addContact;
     private String batch="", batchLabel="";
@@ -96,6 +96,50 @@ final class ContactsScreen {
     private void add(LinearLayout parent,View child,int margin){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,WRAP);
         p.setMargins(dp(6),dp(margin),dp(6),0);parent.addView(child,p);
+    }
+
+    private TextView bulkButton(String label,String glyph,int color,Runnable action){
+        TextView button=h.btn(label,false,action);
+        button.setGravity(Gravity.CENTER);
+        button.setTextColor(color);
+        button.setTextSize(13);
+        button.setMaxLines(2);
+        button.setAutoSizeTextTypeUniformWithConfiguration(11,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        button.setPadding(dp(4),dp(7),dp(4),dp(7));
+        h.style(button,h.card);
+        setBulkIcon(button,glyph,color);
+        return button;
+    }
+    private void setBulkIcon(TextView button,String name,int color){
+        android.graphics.drawable.Drawable icon=Icons.get(name,color);
+        icon.setBounds(0,0,dp(18),dp(18));
+        button.setCompoundDrawables(null,icon,null,null);
+        button.setCompoundDrawablePadding(dp(4));
+    }
+    private void toggleAll(){
+        if(!attached||querying||writing||rows.isEmpty())return;
+        h.hideKeyboard();
+        if(selected.size()==rows.size())deselect();
+        else{
+            for(Row r:rows)selected.add(r.mail);
+            updateActions();adapter.notifyDataSetChanged();
+        }
+    }
+    private void renderBulkActions(){
+        LinearLayout bulk=h.line(true);
+        selectAll=bulkButton("Tout sélectionner","check-square",h.cyan,this::toggleAll);
+        copyAll=bulkButton("Tout copier","copy",h.white,()->{
+            if(!querying&&!writing&&!rows.isEmpty()){h.hideKeyboard();copy(scope());}
+        });
+        deleteAll=bulkButton("Tout effacer","trash-2",h.danger,()->{
+            if(!querying&&!writing&&!rows.isEmpty()){h.hideKeyboard();confirmDelete(scope());}
+        });
+        for(TextView button:new TextView[]{selectAll,copyAll,deleteAll}){
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(64),1);
+            if(button!=selectAll)lp.setMarginStart(dp(6));
+            bulk.addView(button,lp);
+        }
+        add(h.body,bulk,2);
     }
 
     void render(){
@@ -161,6 +205,7 @@ final class ContactsScreen {
         add(h.body,filters,2);
         summary=text("",13,h.grey);summary.setPadding(dp(5),dp(2),dp(3),dp(8));
         add(h.body,summary,0);
+        renderBulkActions();
         progress=new ProgressBar(h,null,android.R.attr.progressBarStyleHorizontal);
         progress.setProgressTintList(ColorStateList.valueOf(h.cyan));progress.setIndeterminateTintList(ColorStateList.valueOf(h.cyan));
         progress.setVisibility(View.GONE);
@@ -193,7 +238,7 @@ final class ContactsScreen {
         if(search!=null&&search.hasFocus())h.hideKeyboard();
         if(list!=null)list.setAdapter(null);
         selected.clear();rows=Collections.emptyList();sources=Collections.emptyList();placeholder=null;
-        header=filters=null;title=export=domain=order=summary=progressText=null;progress=null;
+        header=filters=null;title=export=domain=order=summary=progressText=selectAll=copyAll=deleteAll=null;progress=null;
         clear=menu=closeSelection=addContact=null;batchBar=null;batch=batchLabel="";search=null;list=null;content=null;adapter=null;
     }
     boolean back(){
@@ -317,6 +362,15 @@ final class ContactsScreen {
         domain.setText(source.isEmpty()?"Toutes les sources":source+"  ▾");order.setText(orders[sort]+"  ▾");
         boolean ok=!writing&&!querying&&!rows.isEmpty();
         enable(menu,ok);enable(export,ok&&pendingExport==null);
+        enable(selectAll,ok);enable(copyAll,ok);enable(deleteAll,ok);
+        boolean every=ok&&n==rows.size();
+        boolean filtered=!query.trim().isEmpty()||!source.isEmpty()||!batch.isEmpty();
+        selectAll.setText(every?"Tout désélectionner":"Tout sélectionner");
+        selectAll.setContentDescription(every?"Tout désélectionner":"Tout sélectionner");
+        setBulkIcon(selectAll,every?"check-square":"square",h.cyan);
+        h.style(selectAll,every?h.tint:h.card);
+        copyAll.setText(n>0?"Copier ("+number(n)+")":filtered?"Copier les résultats":"Tout copier");
+        deleteAll.setText(n>0?"Effacer ("+number(n)+")":filtered?"Effacer les résultats":"Tout effacer");
         enable(search,!writing);enable(clear,!writing);
         list.setEnabled(ok);
         summary.setText(querying?"Recherche…":n>0?selectionLabel(n)+" sur "+number(rows.size()):
@@ -356,7 +410,7 @@ final class ContactsScreen {
         String[] options={every?"Tout désélectionner":"Tout sélectionner", "Copier "+target,"Exporter "+target,"Supprimer "+target};
         new AlertDialog.Builder(h).setTitle(selected.isEmpty()?countLabel(rows.size()):selectionLabel(selected.size())).setItems(options,(a,i)->{
             if(!attached||writing||querying)return;
-            if(i==0){if(every)deselect();else{for(Row r:rows)selected.add(r.mail);updateActions();adapter.notifyDataSetChanged();}}
+            if(i==0){toggleAll();}
             else if(i==1)copy(scope());else if(i==2)chooseFormat();else confirmDelete(scope());
         }).setNegativeButton("Annuler",null).show();
     }
@@ -378,17 +432,22 @@ final class ContactsScreen {
     }
     private void confirmDelete(List<Row> items){
         if(items.isEmpty()||writing||querying)return;
-        new AlertDialog.Builder(h).setTitle("Supprimer "+countLabel(items.size())+" ?")
-                .setMessage((items.size()==1?items.get(0).mail+"\n\n":"")+"La suppression sur cet appareil est définitive.")
+        final List<Row> confirmed=new ArrayList<>(items);
+        boolean filtered=!query.trim().isEmpty()||!source.isEmpty()||!batch.isEmpty();
+        String warning=confirmed.size()==1?confirmed.get(0).mail+"\n\n":
+                filtered?"Seuls les contacts concernés par le filtre actuel seront supprimés.\n\n":
+                "Tous les contacts concernés par cette action seront supprimés.\n\n";
+        new AlertDialog.Builder(h).setTitle("Supprimer "+countLabel(confirmed.size())+" ?")
+                .setMessage(warning+"La suppression sur cet appareil est définitive.")
                 .setNegativeButton("Annuler",null).setPositiveButton("Supprimer",(d,i)->{
                     if(!attached||writing||querying)return;
-                    begin("Suppression",items.size());
+                    begin("Suppression",confirmed.size());
                     h.worker.execute(()->{
                         int affected=0;
                         try{
                             h.db.beginTransaction();
                             try(SQLiteStatement st=h.db.compileStatement("DELETE FROM contacts WHERE mail=? AND COALESCE(source,'')=?")){
-                                for(Row r:items){st.bindString(1,r.mail);st.bindString(2,r.source);affected+=st.executeUpdateDelete();}
+                                for(Row r:confirmed){st.bindString(1,r.mail);st.bindString(2,r.source);affected+=st.executeUpdateDelete();}
                                 h.db.setTransactionSuccessful();
                             }finally{h.db.endTransaction();}
                             finish(countLabel(affected)+(affected==1?" supprimé":" supprimés"),true);
