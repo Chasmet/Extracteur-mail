@@ -44,7 +44,7 @@ public class Main extends Activity {
   w.setStatusBarColor(bg);w.setNavigationBarColor(bg);
   if(Build.VERSION.SDK_INT>=30){
    w.setDecorFitsSystemWindows(false);
-   WindowInsetsController c=w.getInsetsController();
+   WindowInsetsController c=w.getDecorView().getWindowInsetsController();
    int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
    if(c!=null)c.setSystemBarsAppearance(light?mask:0,mask);
   }else w.getDecorView().setSystemUiVisibility((light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0)|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);

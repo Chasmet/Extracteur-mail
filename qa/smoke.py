@@ -151,25 +151,46 @@ def main():
     OUT.mkdir(exist_ok=True)
     boot()
     before = install("1.2.0")
-    legacy_issue = None
-    try:
-        launch()
-        capture("00-v120", wait("Synthèse"))
-        click(r"Synthèse$")
-        click("20 contacts fictifs")
-        click("Extraire les e-mails")
-        click("^Lancer$")
-        wait(r"20 nouveaux contacts|\+20 contacts", timeout=35)
-        click(r"Contacts$")
-        capture("01-v120-contacts", wait(r"studio\d+@example\.org"))
-        check_crashes()
-    except Exception as exc:
-        legacy_issue = str(exc)
-        print("::warning::Démo 1.2.0 à vérifier : " + legacy_issue, flush=True)
-        (OUT / "legacy-error.txt").write_text(legacy_issue)
-        (OUT / "legacy-error.png").write_bytes(adb("exec-out", "screencap", "-p", check=False))
-        (OUT / "legacy-error.log").write_bytes(adb("logcat", "-d", "-t", "200", check=False))
-        adb("logcat", "-c")
+    # L'ancienne démo utilise about:blank sur certains moteurs WebView.
+    # Placer un jeu vérifiable de contacts fictifs dans la base 1.2.0,
+    # exclusivement sur une image de test hors ligne préalablement contrôlée.
+    launch()
+    capture("00-v120", wait("Synthèse"))
+    shell("am", "force-stop", PKG)
+    assert shell("getprop", "ro.kernel.qemu") == "1"
+    assert shell("getprop", "ro.debuggable") == "1"
+    print(adb("root").decode(), flush=True)
+    time.sleep(2)
+    adb("wait-for-device")
+    db = "/data/data/" + PKG + "/databases/local.db"
+    if shell("id", "-u") != "0":
+        raise RuntimeError("Image Android non adaptée aux fixtures de test")
+    owner = shell("stat", "-c", "%u", db)
+    if not owner.isdigit() or int(owner)<10000:
+        raise RuntimeError("Propriétaire de la base de test inattendu")
+    values = ",".join("('studio%d@example.org','demo.invalid')" % n for n in range(1,21))
+    field = "INSERT INTO contacts(mail,source) VALUES " + values + ";"
+    # Le fichier est fermé et la base ne contient que les tables neuves.
+    import sqlite3, tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        seed = Path(tmp)/"local.db"
+        adb("pull", db, str(seed))
+        con = sqlite3.connect(seed)
+        con.execute(field)
+        con.commit()
+        assert con.execute("SELECT COUNT(*) FROM contacts").fetchone()==(20,)
+        con.close()
+        adb("push", str(seed), "/data/local/tmp/test-fixture.db")
+        shell("cat /data/local/tmp/test-fixture.db > "+db)
+    shell("rm", "-f", "/data/local/tmp/test-fixture.db")
+    adb("unroot")
+    time.sleep(2)
+    adb("wait-for-device")
+    launch()
+    click("Contacts$")
+    capture("01-v120-contacts", wait(r"studio\d+@example\.org"))
+    check_crashes()
+    print("OK : 20 contacts de test sur la version 1.2.0 avant migration.",flush=True)
     shell("am", "force-stop", PKG)
     after = install("1.3.0")
     if before and after and before != after:
@@ -179,22 +200,19 @@ def main():
     issues = []
     for name, label in [("03-collectes", "Collectes"), ("04-contacts", "Contacts"),
                         ("05-reglages", "Réglages"), ("06-retour-web", "Web")]:
-        click(r"(?<!\w)" + label + r"\b")
-        tree = wait()
+        click("^"+label+"$")
+        tree = wait(r"^20 contacts$" if label=="Contacts" else None)
         current = capture(name, tree)
         if current == previous:
             issues.append("Écran inchangé après appui sur " + label)
-        if label == "Contacts" and not legacy_issue and not coords(tree, r"studio\d+@example\.org"):
+        if label == "Contacts" and not coords(tree, r"studio\d+@example\.org"):
             issues.append("Présence du contact 1.2.0 non confirmée après mise à jour")
         previous = current
         check_crashes()
     if issues:
         raise RuntimeError(", ".join(issues))
     print("OK : mise à jour par-dessus la 1.2.0 et 4 écrans vérifiés.")
-    if not legacy_issue:
-        print("OK : contact fictif conservé.")
-    else:
-        print("::warning::Conservation des contacts non testée, voir legacy-error.txt.")
+    print("OK : contact fictif conservé.")
     # Tester uniquement les données synthétiques de l'émulateur, hors ligne.
     click(r"^Réglages$")
     click(r"^Clair$")
@@ -213,20 +231,17 @@ def main():
     click(r"^Lancer$")
     capture("10-demo", wait(r"20 sur 20 détectés", timeout=48))
     click(r"^Contacts$")
-    if not legacy_issue:
-        wait(r"^20 contacts$")
-        click(r"^Sélectionner studio\d+@example.org$")
-        capture("11-selection", wait(r"1 sélectionné"))
-        click(r"^Exporter$")
-        capture("12-export", wait(r"Exporter 1 contact"))
-        click(r"^Annuler$")
-        click(r"^Annuler la sélection$")
-        click(r"^Rechercher un contact$")
-        shell("input", "text", "studio17")
-        capture("13-recherche", wait(r"1 contact sur 20"))
-        print("OK : recherche et export ciblé jusqu’au choix du format.")
-    elif coords(wait(), "Aucun contact") is None:
-        print("::warning::Impossible de contrôler le total de contacts préexistants.")
+    wait(r"^20 contacts$")
+    click(r"^Sélectionner studio\d+@example.org$")
+    capture("11-selection", wait(r"1 sélectionné"))
+    click(r"^Exporter$")
+    capture("12-export", wait(r"Exporter 1 contact"))
+    click(r"^Annuler$")
+    click(r"^Annuler la sélection$")
+    click(r"^Rechercher un contact$")
+    shell("input", "text", "studio17")
+    capture("13-recherche", wait(r"1 contact sur 20"))
+    print("OK : recherche et export ciblé jusqu’au choix du format.")
     check_crashes()
     print("OK : thèmes et démonstration vérifiés.")
 

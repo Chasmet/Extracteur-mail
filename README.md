@@ -30,4 +30,4 @@ Construction : `build.sh`. Variables `TOOLS`, `BUILD_TOOLS`, `ANDROID_JAR`, `KEY
 
 ### Contrôles Android
 
-Le scénario de qa/smoke.py utilise un émulateur jetable Android 15 hors ligne. Il installe la version 1.2.0, tente de préparer les données avec son annuaire fictif, puis installe la 1.3.0 par-dessus. Les captures, les éventuels avertissements et les diagnostics sont conservés dans les artefacts du test. La création du fichier par le sélecteur système, la connexion à des sites externes et la confirmation de l’installateur interactif nécessitent des essais séparés.
+Le scénario de qa/smoke.py utilise un émulateur jetable Android 15 hors ligne. Il installe la version 1.2.0, charge 20 contacts de test dans sa base sur une image de développement Android jetable, puis installe la 1.3.0 par-dessus. Les captures, les éventuels avertissements et les diagnostics sont conservés dans les artefacts du test. La création du fichier par le sélecteur système, la connexion à des sites externes et la confirmation de l’installateur interactif nécessitent des essais séparés.
