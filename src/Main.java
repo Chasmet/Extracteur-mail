@@ -20,7 +20,7 @@ import java.net.*;
 import org.json.*;
 
 public class Main extends Activity {
- static final String VERSION="1.4.0";
+ static final String VERSION="1.5.0";
  AppUpdater updater;
  int bg,card,cyan,white,grey,muted,green,danger,tint;
  boolean light,imeOpen,focusMode;
@@ -53,9 +53,11 @@ public class Main extends Activity {
  final ArrayList<BrowserTab> tabs=new ArrayList<>(); int selected=0;
  SQLiteDatabase db; SharedPreferences prefs;
  ExecutorService worker=Executors.newSingleThreadExecutor();
- int tab=1,epoch,round,added,dupes,idle; boolean active,paused,ready,loading;
+ int tab=1,round,added,dupes,idle; volatile int epoch; boolean active,paused,ready,loading;
  boolean restoring=false;
- String site="",last="",message=""; Set<String> seen=new HashSet<>();
+ String site="",last="",message="",batch="";
+ ScanSession session;
+ boolean onePage;
  class BrowserTab {
   WebView view;
   String url="",title="Nouvel onglet",error="",ua="";
@@ -134,6 +136,7 @@ public class Main extends Activity {
   prefs=getSharedPreferences("settings",0);applyTheme();
   updater=new AppUpdater(this,prefs);contactsScreen=new ContactsScreen(this);
   db.execSQL("CREATE TABLE IF NOT EXISTS runs(site TEXT,added INTEGER,dupes INTEGER,finished INTEGER,reason TEXT)");
+  BatchStore.migrate(db);
   root=line(false);root.setBackgroundColor(bg);body=line(false);nav=line(true);
   root.addView(body,new LinearLayout.LayoutParams(-1,0,1));root.addView(nav,new LinearLayout.LayoutParams(-1,-2));
   body.setFocusableInTouchMode(true);body.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
@@ -180,6 +183,7 @@ public class Main extends Activity {
    }
    @Override public void doUpdateVisitedHistory(WebView x,String u,boolean reload){
     if(!b.home&&BrowserInput.safeHttps(u)){
+     if(selected(b)&&active&&!session.url.equals(u))finishScan("Page différente");
      b.url=u;if(selected(b)&&tab==1&&address!=null&&!address.hasFocus())address.setText(host(u));
     }
    }
@@ -188,7 +192,11 @@ public class Main extends Activity {
      if(selected(b)){syncPage(b);refreshBrowser();}}
    }
    @Override public void onReceivedHttpError(WebView x,WebResourceRequest r,WebResourceResponse e){
-    if(r.isForMainFrame()&&selected(b)&&tab==1)note("Le site a répondu avec le code HTTP "+e.getStatusCode());
+    if(r.isForMainFrame()&&selected(b)&&tab==1){
+     int code=e.getStatusCode();
+     if(code==429||code==403){if(active)finishScan("Accès limité par le site");b.error="Le site refuse momentanément cette page (HTTP "+code+").";b.loaded=false;syncPage(b);refreshBrowser();}
+     else note("Le site a répondu avec le code HTTP "+code);
+    }
    }
    // WebView garde la validation TLS normale. Aucun contournement de certificat.
    @Override public boolean onRenderProcessGone(WebView x,RenderProcessGoneDetail d){
@@ -567,7 +575,9 @@ public class Main extends Activity {
   if(current().home){status.setText("");chrome();return;}
   if(!active){
    status.setText(message);status.setClickable(false);
-   if(!message.isEmpty()){status.setOnClickListener(v->show(2));status.setClickable(true);}
+   if(!message.isEmpty()&&added>0&&!batch.isEmpty()){
+    status.setOnClickListener(v->contactsScreen.openBatch(batch,site));status.setClickable(true);
+   }
    fixed(tools,icon("arrow-left","Page précédente",this::backPage),48,48);
    ImageButton next=icon("arrow-right","Page suivante",()->web.goForward());next.setEnabled(web.canGoForward());next.setAlpha(next.isEnabled()?1f:.38f);fixed(tools,next,48,48);
    fixed(tools,icon("refresh-cw","Actualiser",this::reloadPage),48,48);
@@ -578,58 +588,91 @@ public class Main extends Activity {
     launch.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);group.setContentDescription("Extraire les e-mails");group.addView(launch);touch(group,this::start);group.setEnabled(ready&&!loading);group.setAlpha(group.isEnabled()?1f:.44f);put(tools,group,-2,1);
    }else{launch.setEnabled(ready&&!loading);launch.setAlpha(launch.isEnabled()?1f:.45f);put(tools,launch,-2,1);}
   }else{
-   status.setClickable(false);status.setText((paused?"En pause":"En cours")+"  ·  "+added+(added==1?" trouvé":" trouvés")+"  ·  "+dupes+(dupes==1?" doublon":" doublons"));
+   status.setClickable(false);status.setText((paused?"En pause":onePage?"Lecture":"Défilement")+"  ·  "+added+(added==1?" trouvé":" trouvés")+"  ·  "+dupes+(dupes==1?" doublon":" doublons"));
    TextView resume=btn(paused?"Reprendre":"Pause",true,()->{if(paused){paused=false;controls();scan(++epoch);}else pauseScan();});put(tools,resume,-2,1);
    put(tools,btn("Arrêter",false,()->finishScan("Arrêt manuel")),-2,1);
   }
   chrome();
  }
  void start(){
-  if(!ready||loading||current().home||web.getUrl()==null){note("Attends le chargement de la page.");return;}
+  if(!ready||loading||current().home||!BrowserInput.safeHttps(web.getUrl())){note("Attends le chargement de la page.");return;}
   String url=web.getUrl();
-  new AlertDialog.Builder(this).setTitle("Collecter sur "+host(url)+" ?")
-   .setMessage("La page défilera pour relever les adresses affichées et les liens de contact. Seule la page ouverte sera lue. Lance la collecte uniquement si tu y es autorisé.")
+  boolean[] single={prefs.getBoolean("page_only",true)};
+  LinearLayout box=line(false);pad(box,22,10);
+  add(box,text("Seuls les textes affichés et les liens e-mail sont lus. Utilise cette fonction sur les pages autorisées.",14,grey),4);
+  RadioGroup options=new RadioGroup(this);
+  for(int n=0;n<2;n++){
+   RadioButton option=new RadioButton(this);option.setId(View.generateViewId());
+   option.setText(n==0?"Page chargée, sans défilement":"Défilement automatique");
+   option.setTextColor(white);option.setTextSize(15);option.setMinHeight(dp(48));
+   options.addView(option);if((n==0)==single[0])option.setChecked(true);
+  }
+  options.setOnCheckedChangeListener((g,id)->single[0]=id==g.getChildAt(0).getId());
+  add(box,options,11);
+  ScrollView content=new ScrollView(this);content.addView(box);
+  PreferencesScreen.dialog(this).setTitle("Extraire sur "+host(url)).setView(content)
    .setNegativeButton("Annuler",null).setPositiveButton("Lancer",(d,i)->{
-    if(!url.equals(web.getUrl())||active||tab!=1||!ready)return;
+    if(!url.equals(web.getUrl())||active||tab!=1||!ready||loading||current().home)return;
     site=Uri.parse(url).getHost();if(site==null)return;
-    seen.clear();round=added=dupes=idle=0;last="";active=true;paused=false;controls();scan(++epoch);
+    onePage=single[0];prefs.edit().putBoolean("page_only",onePage).apply();
+    session=new ScanSession(url,site);batch=session.id;message="";
+    round=added=dupes=idle=0;last="";active=true;paused=false;controls();scan(++epoch);
    }).show();
  }
  void pauseScan(){if(active&&!paused){paused=true;epoch++;controls();}}
  void finishScan(String reason){
   if(!active)return;
   active=paused=false;epoch++;
-   prefs.edit().putInt("runs",prefs.getInt("runs",0)+1).apply();
-   ContentValues row=new ContentValues();row.put("site",site);row.put("added",added);row.put("dupes",dupes);row.put("finished",System.currentTimeMillis());row.put("reason",reason);
-   db.insert("runs",null,row);
-   db.execSQL("DELETE FROM runs WHERE rowid NOT IN (SELECT rowid FROM runs ORDER BY finished DESC LIMIT 50)");
-   message=reason+"  ·  +"+added+(added==1?" contact":" contacts")+"  ·  "+dupes+(dupes==1?" doublon":" doublons");
-  controls();
+  ScanSession completed=session;
+  message="Bilan en cours…";controls();
+  // La file sérialisée termine d’abord toute écriture acceptée avant l’arrêt.
+  worker.execute(()->{
+   boolean saved=false;
+   try{
+    db.beginTransaction();
+    try{
+     BatchStore.log(db,completed.id,completed.site,completed.added,completed.dupes,reason);
+     db.setTransactionSuccessful();
+    }finally{db.endTransaction();}
+    BatchStore.increment(prefs);saved=true;
+   }catch(SQLiteException ignored){}
+   final boolean logged=saved;
+   runOnUiThread(()->{
+    if(isDestroyed()||session!=completed||message.isEmpty())return;
+    added=completed.added;dupes=completed.dupes;
+    message=(logged?reason:"Journal indisponible")+"  ·  "+added+(added==1?" ajout":" ajouts")+"  ·  "+dupes+(dupes==1?" doublon":" doublons");
+    if(added>0)message+="  ›";
+    controls();
+   });
+  });
  }
  void scan(int token){
   if(epoch!=token||!active||paused)return;
-  String js="(()=>{let b=document.body;if(!b)return null;let p=document.createElement('pre');p.textContent=b.innerText.slice(0,200000);let a=Array.from(b.querySelectorAll('a[href^=\"mailto:\"]')).filter(x=>x.getClientRects().length).slice(0,3000).map(x=>{let l=document.createElement('a');l.href=x.href;return l.outerHTML}).join('');let el=document.elementFromPoint(innerWidth/2,innerHeight/2);while(el&&el!==b&&!(el.scrollHeight>el.clientHeight+10&&/auto|scroll/.test(getComputedStyle(el).overflowY)))el=el.parentElement;let c=el&&el!==b?el:document.scrollingElement;let n=c.scrollTop;c.scrollBy(0,Math.max(150,c.clientHeight*.8));return [location.hostname,p.outerHTML+a,n,c.scrollHeight]})()";
-  web.evaluateJavascript(js,result->{
+  ScanSession currentScan=session;
+  if(!currentScan.url.equals(web.getUrl())){finishScan("Page différente");return;}
+  web.evaluateJavascript(ScanSession.script(onePage),result->{
    if(epoch!=token)return;
    try{
-    JSONArray data=new JSONArray(result);if(!site.equalsIgnoreCase(data.getString(0))){finishScan("Page différente");return;}
+    JSONArray data=new JSONArray(result);
+    if(!site.equalsIgnoreCase(data.getString(0))||!currentScan.url.equals(web.getUrl())){finishScan("Page différente");return;}
+    if(data.isNull(1)){finishScan("Vérification requise par le site");return;}
     String html=data.getString(1),pos=data.getString(2)+"/"+data.getString(3);
+    boolean limited=data.optBoolean(4,false);
     idle=pos.equals(last)?idle+1:0;last=pos;
-    String source=site;
-    worker.submit(()->{
+    worker.execute(()->{
      try{
       Set<String> found=Extract.parse(html);
+      if(epoch!=token)return;
+      currentScan.add(db,found);
       runOnUiThread(()->{
-       if(epoch!=token)return;
-       db.beginTransaction();
-       try{
-        for(String e:found)if(ContactPolicy.accepts(e,source)&&seen.add(e)){
-         ContentValues v=new ContentValues();v.put("mail",e);v.put("source",source);
-         if(db.insertWithOnConflict("contacts",null,v,SQLiteDatabase.CONFLICT_IGNORE)<0)dupes++;else added++;
-        }db.setTransactionSuccessful();
-       }finally{db.endTransaction();}
-       round++;controls();
-       if(idle>=3||round>=1000)finishScan(idle>=3?"Fin de liste":"Limite de 1 000 lectures");else web.postDelayed(()->scan(token),1200);
+       if(session!=currentScan||isDestroyed())return;
+       added=currentScan.added;dupes=currentScan.dupes;
+       if(epoch!=token){if(paused)controls();return;}
+       round++;
+       if(limited)finishScan("Lecture partielle · page trop longue");
+       else if(onePage)finishScan("Page lue");
+       else if(idle>=3||round>=1000)finishScan(idle>=3?"Fin de liste":"Limite de 1 000 lectures");
+       else{controls();web.postDelayed(()->scan(token),1200);}
       });
      }catch(Exception e){runOnUiThread(()->{if(epoch==token)finishScan("Erreur de lecture");});}
     });

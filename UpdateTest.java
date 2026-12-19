@@ -1,6 +1,9 @@
 import com.sync30.extracteurmail.UpdatePolicy;
 public class UpdateTest {
  public static void main(String[] args){
+  yes(UpdatePolicy.newer("v1.5.0","1.3.0"));yes(UpdatePolicy.newer("v1.5.0","1.4.0"));
+  no(UpdatePolicy.newer("v1.5.0","1.5.0"));
+  yes(UpdatePolicy.assetAllowed("v1.5.0","Extracteur-Mail-1.5.0.apk",UpdatePolicy.ROOT+"v1.5.0/Extracteur-Mail-1.5.0.apk"));
   yes(UpdatePolicy.newer("v1.10.0","1.2.0"));yes(UpdatePolicy.newer("2.0","1.99.99"));
   no(UpdatePolicy.newer("v1.2.0","1.2"));no(UpdatePolicy.newer("1.1.9","1.2.0"));
   no(UpdatePolicy.newer("v1.3.0-beta","1.2.0"));no(UpdatePolicy.newer("invalid","1.2"));

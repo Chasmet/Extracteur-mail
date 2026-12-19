@@ -1,8 +1,15 @@
 # Extracteur Mail · Sync 30 Numérique
 
-## Version 1.4.0 (versionCode 5)
+## Version 1.5.0 (versionCode 6)
 
 Le canal personnel reste GitHub Releases. Depuis la 1.2.0, ouvrir les réglages, rechercher la mise à jour et confirmer son installation dans Android. Garder l’application en place pour préserver les données. Ne jamais désinstaller pour changer de version.
+
+### Nouveautés de la 1.5.0
+
+- **Contacts → + → Analyser**. Saisir une adresse ou coller du texte. L’aperçu indique les nouvelles adresses et celles déjà présentes. Confirmer pour enregistrer. L’analyse se fait sur l’appareil, avec un maximum de 2 000 adresses distinctes et 80 000 caractères par import. Le bouton Coller ne lit le presse-papiers que sur demande.
+- **Web → Extraire**. Choisir la page chargée sans défilement, ou le défilement automatique. Le dernier choix est mémorisé. La lecture se limite au texte affiché et aux liens e-mail visibles de la page autorisée, sans ouvrir d’autres profils. Le navigateur interrompt la lecture s’il repère un contrôle d’accès ou une limite de requêtes. Le bilan signale les pages trop longues pour une lecture complète.
+- **Collectes → Voir les ajouts**. Consulter, chercher et exporter en CSV ou TXT les seules adresses ajoutées lors d’une opération, y compris un import. Les doublons ne changent pas de source. La croix du filtre réaffiche le carnet. Le détail est disponible pour les opérations réalisées à partir de cette version, tant qu’elles figurent dans les 50 dernières entrées du journal. Effacer le journal laisse les contacts intacts.
+- Les adresses de format ASCII courant, les liens mailto encodés et les alias avec un signe + sont pris en charge. La détection ne vérifie pas si la boîte existe. Les destinataires des champs de copie et le corps des liens sont ignorés.
 
 ### Profils et contacts
 
@@ -49,4 +56,4 @@ Construction : `build.sh`. Variables `TOOLS`, `BUILD_TOOLS`, `ANDROID_JAR`, `KEY
 
 ### Contrôles Android
 
-Le scénario de qa/smoke.py utilise un émulateur Android 15 hors ligne avec les deux APK de distribution. Il vérifie l’installation de la 1.4.0 sur la 1.3.0, la conservation du thème, les quatre onglets, le menu et l’accès au panneau de profils. Il n’insère aucun contact. L’ouverture des sites sur le téléphone, les échanges de connexion, les sélecteurs de fichiers et le programme d’installation interactif restent à contrôler sur appareil.
+Le scénario de qa/smoke.py utilise un émulateur Android 15 hors ligne. Il vérifie la mise à niveau depuis la 1.3.0 avec passage par la 1.4.0 si disponible. Il contrôle notamment la conservation des données synthétiques, les quatre écrans, les thèmes, les raccourcis, le filtrage des exemples, la recherche, un import confirmé, les doublons et le choix du format d’export par opération. Les tests de page utilisent une page synthétique locale dans Chrome. Les connexions aux sites réels, la création du fichier par le sélecteur système et l’installation interactive nécessitent des essais séparés.

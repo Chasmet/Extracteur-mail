@@ -32,3 +32,10 @@ jobs:
           keytool -genkeypair -alias ci -keyalg RSA -keystore "$KEYSTORE" -storepass:env STOREPASS -dname "CN=CI ephemeral"
           bash build.sh
 
+      - name: Tester la lecture sur une page locale et le filtre des ajouts
+        run: |
+          set -eu
+          cp="out/classes:$RUNNER_TEMP/android-35/android.jar:tests"
+          javac -cp "$cp" -d tests qa/ScriptTest.java
+          java -cp "$cp" com.sync30.extracteurmail.ScriptTest > "$RUNNER_TEMP/rules"
+          python3 qa/scan_page.py "$RUNNER_TEMP/rules"

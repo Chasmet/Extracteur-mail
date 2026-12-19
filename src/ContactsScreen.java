@@ -47,7 +47,24 @@ final class ContactsScreen {
     private LinearLayout header, filters;
     private TextView title, export, domain, order, summary, progressText;
     private ProgressBar progress;
-    private ImageButton clear, menu, closeSelection;
+    private ImageButton clear, menu, closeSelection, addContact;
+    private String batch="", batchLabel="";
+    private LinearLayout batchBar;
+
+    void openBatch(String token, String label){
+        if(token==null||token.isEmpty())return;
+        batch=token;batchLabel=label;query=source="";sort=0;
+        h.show(2);
+    }
+    private void addContacts(){
+        if(!attached||writing||querying)return;
+        h.hideKeyboard();
+        ContactImport.open(h,()->{
+            if(!alive())return;
+            batch=batchLabel=query=source="";sort=0;
+            if(attached)h.show(2);
+        });
+    }
     private EditText search;
     private ListView list;
     private FrameLayout content;
@@ -89,12 +106,22 @@ final class ContactsScreen {
         h.fixed(header,closeSelection,48,48);
         title=text("Contacts",25,h.white);trim(title);
         header.addView(title,stretch());
+        addContact=icon("plus","Ajouter des contacts",this::addContacts);
+        tint(addContact,h.cyan);h.fixed(header,addContact,46,48);
         export=h.btn("Exporter",true,this::chooseFormat);
         export.setTextSize(14);export.setMinHeight(dp(48));export.setPadding(dp(15),dp(6),dp(15),dp(6));
         header.addView(export,new LinearLayout.LayoutParams(WRAP,WRAP));
         menu=icon("more","Actions sur les contacts",this::actions);
         h.fixed(header,menu,48,48);
         add(h.body,header,5);
+
+        batchBar=h.line(true);h.style(batchBar,h.tint);
+        TextView batchTitle=text("Ajouts · "+batchLabel,14,h.cyan);
+        trim(batchTitle);batchTitle.setPadding(dp(13),0,0,0);
+        batchBar.addView(batchTitle,stretch());
+        h.fixed(batchBar,icon("x","Voir tous les contacts",this::resetFilter),48,48);
+        add(h.body,batchBar,8);
+        batchBar.setVisibility(batch.isEmpty()?View.GONE:View.VISIBLE);
 
         LinearLayout bar=h.line(true);h.style(bar,h.card);
         ImageButton lens=icon("search","Rechercher un contact",this::focusSearch);tint(lens,h.grey);
@@ -167,12 +194,12 @@ final class ContactsScreen {
         if(list!=null)list.setAdapter(null);
         selected.clear();rows=Collections.emptyList();sources=Collections.emptyList();placeholder=null;
         header=filters=null;title=export=domain=order=summary=progressText=null;progress=null;
-        clear=menu=closeSelection=null;search=null;list=null;content=null;adapter=null;
+        clear=menu=closeSelection=addContact=null;batchBar=null;batch=batchLabel="";search=null;list=null;content=null;adapter=null;
     }
     boolean back(){
         if(!attached)return false;
         if(!selected.isEmpty()){deselect();return true;}
-        if(!query.isEmpty()||!source.isEmpty()){resetFilter();return true;}
+        if(!query.isEmpty()||!source.isEmpty()||!batch.isEmpty()){resetFilter();return true;}
         return false;
     }
     private void focusSearch(){
@@ -181,7 +208,7 @@ final class ContactsScreen {
                 .showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
     }
     private void resetFilter(){
-        source="";selected.clear();h.hideKeyboard();
+        source=batch=batchLabel="";batchBar.setVisibility(View.GONE);selected.clear();h.hideKeyboard();
         if(!query.isEmpty())search.setText("");else requestRows(false);
     }
     private void chooseOrder(){
@@ -208,7 +235,7 @@ final class ContactsScreen {
         if(!attached||!alive())return;
         ui.removeCallbacks(searchTask);
         final long ticket=++generation;
-        final String needle=query.trim().toLowerCase(Locale.ROOT),filter=source,sortSql=orderSql[sort];
+        final String needle=query.trim().toLowerCase(Locale.ROOT),filter=source,sortSql=orderSql[sort],token=batch;
         querying=true;updateActions();
         h.worker.execute(()->{
             if(generation!=ticket)return;
@@ -227,6 +254,7 @@ final class ContactsScreen {
                 }
                 String target=refreshSources&&!domains.contains(filter)?"":filter;
                 List<String> args=new ArrayList<>();
+                if(!token.isEmpty()){where+=" AND batch=?";args.add(token);}
                 if(!target.isEmpty()){where+=" AND source=?";args.add(target);}
                 if(!needle.isEmpty()){
                     where+=" AND (instr(lower(mail),?)>0 OR instr(lower(source),?)>0)";
@@ -261,7 +289,7 @@ final class ContactsScreen {
     }
     private void emptyState(boolean error){
         list.setVisibility(View.GONE);
-        boolean filtered=!query.trim().isEmpty()||!source.isEmpty();
+        boolean filtered=!query.trim().isEmpty()||!source.isEmpty()||!batch.isEmpty();
         ScrollView scroll=new ScrollView(h);scroll.setFillViewport(true);
         LinearLayout box=h.line(false);box.setGravity(Gravity.CENTER);box.setPadding(dp(16),dp(20),dp(16),dp(20));
         scroll.addView(box);
@@ -272,7 +300,7 @@ final class ContactsScreen {
         h.fixed(box,mark,64,64);
         TextView head=text(error?"Lecture impossible":filtered?"Aucun résultat":"Aucun contact",21,h.white);
         head.setGravity(Gravity.CENTER);add(box,head,17);
-        TextView desc=text(error?"Les contacts n’ont pas pu être chargés.":filtered?"Essaie une autre adresse ou une autre source.":"Les adresses enregistrées depuis le Web apparaîtront ici.",15,h.grey);
+        TextView desc=text(error?"Les contacts n’ont pas pu être chargés.":filtered?"Essaie une autre adresse ou une autre source.":"Appuie sur + pour coller une liste ou ouvre une page dans le navigateur.",15,h.grey);
         desc.setGravity(Gravity.CENTER);add(box,desc,8);
         TextView primary=h.btn(actionTitle,true,action);
         primary.setPadding(dp(18),dp(13),dp(18),dp(13));
@@ -282,15 +310,17 @@ final class ContactsScreen {
     private void updateActions(){
         if(!attached)return;
         int n=selected.size();
-        title.setText(n==0?"Contacts":selectionLabel(n));title.setTextSize(n==0?25:17);
+        title.setText(n==0?"Contacts":selectionLabel(n));title.setTextSize(n==0?(h.getResources().getConfiguration().screenWidthDp<375?20:25):17);
         closeSelection.setVisibility(n==0?View.GONE:View.VISIBLE);
+        addContact.setVisibility(n==0?View.VISIBLE:View.GONE);
+        enable(addContact,!writing&&!querying);
         domain.setText(source.isEmpty()?"Toutes les sources":source+"  ▾");order.setText(orders[sort]+"  ▾");
         boolean ok=!writing&&!querying&&!rows.isEmpty();
         enable(menu,ok);enable(export,ok&&pendingExport==null);
         enable(search,!writing);enable(clear,!writing);
         list.setEnabled(ok);
         summary.setText(querying?"Recherche…":n>0?selectionLabel(n)+" sur "+number(rows.size()):
-                source.isEmpty()&&query.trim().isEmpty()?countLabel(total):countLabel(rows.size())+" sur "+number(total));
+                batch.isEmpty()&&source.isEmpty()&&query.trim().isEmpty()?countLabel(total):countLabel(rows.size())+" sur "+number(total));
         progress.setVisibility(writing||querying?View.VISIBLE:View.GONE);
         progress.setIndeterminate(!writing||goal==0);
         if(writing&&goal>0){progress.setMax(goal);progress.setProgress(done);}

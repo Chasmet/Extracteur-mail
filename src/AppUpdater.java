@@ -42,7 +42,7 @@ final class AppUpdater {
  }
  AppUpdater(Main host,SharedPreferences prefs){
   this.host=host;this.prefs=prefs;
-  installed=Main.VERSION;installedCode=4;
+  installed=Main.VERSION;installedCode=6;
   try{PackageInfo p=host.getPackageManager().getPackageInfo(host.getPackageName(),0);installed=p.versionName;installedCode=p.getLongVersionCode();}catch(Exception ignored){}
  }
  String installedVersion(){return installed;}

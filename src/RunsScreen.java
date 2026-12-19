@@ -45,12 +45,12 @@ final class RunsScreen {
     }
 
     private static final class Run {
-        final String site,reason;
+        final String site,reason,batch;
         final int added,dupes;
         final long finished;
         Run(Cursor c){
             site=c.getString(0); added=c.getInt(1); dupes=c.getInt(2);
-            finished=c.getLong(3); reason=c.getString(4);
+            finished=c.getLong(3); reason=c.getString(4); batch=c.getString(5);
         }
     }
 
@@ -104,7 +104,7 @@ final class RunsScreen {
                 int total=h.count();
                 int sessions=h.prefs.getInt("runs",0);
                 ArrayList<Run> rows=new ArrayList<>();
-                try(Cursor c=h.db.rawQuery("SELECT site, added, dupes, finished, reason FROM runs ORDER BY finished DESC LIMIT 50",null)){
+                try(Cursor c=h.db.rawQuery("SELECT site, added, dupes, finished, reason, batch FROM runs ORDER BY finished DESC,rowid DESC LIMIT 50",null)){
                     while(c.moveToNext())rows.add(new Run(c));
                 }
                 h.runOnUiThread(()->{
@@ -224,6 +224,13 @@ final class RunsScreen {
             value.setGravity(Gravity.CENTER);value.setPadding(dp(8),dp(5),dp(8),dp(5));
             if(r.added>0)h.style(value,h.tint);
             value.setContentDescription(added(r.added));row.addView(value,new LinearLayout.LayoutParams(WRAP,WRAP));
+            if(r.added>0&&!TextUtils.isEmpty(r.batch)){
+                TextView open=text("Voir les ajouts",14,h.cyan,true);
+                add(words,open,6);
+                h.fixed(row,image("chevron-right",h.cyan),19,19);
+                clickable(row,"Voir les ajouts · "+host+" · "+when+" · "+added(r.added),
+                    ()->h.contactsScreen.openBatch(r.batch,host));
+            }
             add(panel,row,0);
         }
         add(page,panel,3);
@@ -244,7 +251,7 @@ final class RunsScreen {
                 h.db.delete("runs",null,null);
                 h.runOnUiThread(()->{
                     deleting=false;if(!visible())return;
-                    scroll.scrollTo(0,0);load();h.note("Journal effacé");
+                    if(!h.active){h.message="";h.batch="";}scroll.scrollTo(0,0);load();h.note("Journal effacé");
                 });
             }catch(SQLiteException e){
                 h.runOnUiThread(()->{deleting=false;if(visible())h.note("Impossible d’effacer le journal.");});
