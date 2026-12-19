@@ -1,5 +1,14 @@
 # Extracteur Mail · Sync 30 Numérique
 
+## Version 1.7.0 (versionCode 8)
+
+### Réponses préparées (X)
+- Accueil web, menu navigateur ou bouton Réponses sur x.com : cinq modèles enregistrés localement, modifiables avant de copier.
+- Sur un post ouvert manuellement, le destinataire est identifié par le chemin standard de son URL, sans lecture des publications, sans script X ni API. Sinon saisir son @compte après vérification personnelle.
+- Copier et fermer met le texte dans le presse-papiers. L’utilisateur lit le post, ouvre le composeur X, colle, décide de publier et vérifie lui-même le résultat. Puis utiliser Réponses → Marquer comme publiée (ou Abandonner la préparation). Ne pas marquer une publication non vérifiée.
+- Anti-doublons global par @compte normalisé : une nouvelle préparation est bloquée si la personne a été marquée comme répondue ou ne souhaite plus être contactée. Une préparation non résolue doit être publiée et confirmée ou abandonnée avant d'en commencer une autre. Historique local, sans transmission.
+- L’envoi automatique sur une liste de résultats et les scripts d’automatisation du site ne sont pas pris en charge. Consulter les règles X : https://help.x.com/fr/rules-and-policies/x-automation. Le navigateur conserve son retour et son défilement manuels. Les contacts et les permissions sont inchangés.
+
 ## Version 1.6.0 (versionCode 7)
 
 ### Nouveautés de la 1.6.0

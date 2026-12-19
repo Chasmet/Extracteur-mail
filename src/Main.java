@@ -20,11 +20,12 @@ import java.net.*;
 import org.json.*;
 
 public class Main extends Activity {
- static final String VERSION="1.6.0";
+ static final String VERSION="1.7.0";
  AppUpdater updater;
  int bg,card,cyan,white,grey,muted,green,danger,tint;
  boolean light,imeOpen,focusMode;
  ContactsScreen contactsScreen;
+ ReplyAssistant replyAssistant;
  LinearLayout root,body,nav,tools,bar; FrameLayout viewport; WebView web;
  EditText address; TextView status; ProgressBar progress;
  int mode(){return prefs.getInt("theme",0);}
@@ -134,7 +135,7 @@ public class Main extends Activity {
   db.execSQL("CREATE TABLE IF NOT EXISTS history(url TEXT PRIMARY KEY,title TEXT,visited INTEGER)");
   db.execSQL("CREATE TABLE IF NOT EXISTS favorites(url TEXT PRIMARY KEY,title TEXT,visited INTEGER)");
   prefs=getSharedPreferences("settings",0);applyTheme();
-  updater=new AppUpdater(this,prefs);contactsScreen=new ContactsScreen(this);
+  updater=new AppUpdater(this,prefs);contactsScreen=new ContactsScreen(this);replyAssistant=new ReplyAssistant(this);
   db.execSQL("CREATE TABLE IF NOT EXISTS runs(site TEXT,added INTEGER,dupes INTEGER,finished INTEGER,reason TEXT)");
   BatchStore.migrate(db);
   root=line(false);root.setBackgroundColor(bg);body=line(false);nav=line(true);
@@ -443,6 +444,7 @@ public class Main extends Activity {
   }
   s.option("mic","Recherche vocale",this::voiceSearch);
   s.option("users","Profils et contacts",()->ProfileDirectory.open(this));
+  s.option("clipboard","Réponses préparées",()->replyAssistant.open());
   s.option("settings","Réglages",()->show(3));s.open();
  }
  void voiceSearch(){
@@ -534,6 +536,7 @@ public class Main extends Activity {
   LinearLayout shortcuts=line(true);flex(shortcuts,quick("history","Historique",()->showSaved(false)));fixed(shortcuts,new Space(this),10,1);
   flex(shortcuts,quick("star","Favoris",()->showSaved(true)));add(page,shortcuts,12);
   ProfileDirectory.addShortcut(this,page);
+  add(page,quick("clipboard","Réponses préparées",()->replyAssistant.open()),8);
   add(page,text("Accès rapides",19,white),20);
   for(int j=0;j<2;j++){
    LinearLayout row=line(true);row.setGravity(Gravity.TOP);
@@ -581,6 +584,10 @@ public class Main extends Activity {
    fixed(tools,icon("arrow-left","Page précédente",this::backPage),48,48);
    ImageButton next=icon("arrow-right","Page suivante",()->web.goForward());next.setEnabled(web.canGoForward());next.setAlpha(next.isEnabled()?1f:.38f);fixed(tools,next,48,48);
    fixed(tools,icon("refresh-cw","Actualiser",this::reloadPage),48,48);
+   if(ReplyPolicy.isX(current().url)){
+    if(getResources().getConfiguration().screenWidthDp>=360){TextView reply=btn("Réponses",false,()->replyAssistant.open());reply.setTextSize(12);reply.setContentDescription("Réponses préparées");reply.setPadding(dp(4),0,dp(4),0);fixed(tools,reply,80,48);}
+    else fixed(tools,icon("clipboard","Réponses préparées",()->replyAssistant.open()),44,48);
+   }
    TextView launch=btn("Extraire",true,this::start);launch.setContentDescription("Extraire les e-mails");launch.setMinHeight(dp(44));
    if(getResources().getConfiguration().screenWidthDp>=360){
     LinearLayout group=line(true);group.setGravity(Gravity.CENTER);style(group,cyan);
