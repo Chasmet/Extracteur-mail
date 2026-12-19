@@ -27,10 +27,12 @@ final class AppUpdater {
  
  private boolean resumed,closed,checking,downloading,installing,waitingPermission,readyToInstall,offerOnResume,installOnResume;
  private final Runnable periodic=()->{if(resumed&&enabled())check(false);schedule();};
+ private static final String UP_TO_DATE="Application à jour";
  private String state="Prêt à vérifier",installed;
  private long installedCode;
  private Release available;
  private TextView panelState,panelDate,panelAction,panelCheck;
+ private ImageView panelIcon;
  private ProgressBar panelProgress,downloadProgress;
  private TextView downloadText;
  private AlertDialog downloadingDialog,offerDialog;
@@ -40,36 +42,59 @@ final class AppUpdater {
  }
  AppUpdater(Main host,SharedPreferences prefs){
   this.host=host;this.prefs=prefs;
-  installed=Main.VERSION;installedCode=3;
+  installed=Main.VERSION;installedCode=4;
   try{PackageInfo p=host.getPackageManager().getPackageInfo(host.getPackageName(),0);installed=p.versionName;installedCode=p.getLongVersionCode();}catch(Exception ignored){}
  }
  String installedVersion(){return installed;}
  boolean enabled(){return prefs.getBoolean("auto",true);}
  void bind(LinearLayout l){
-  host.put(l,host.label("Application · "+installed,22,host.white),-2,0);
-  host.put(l,host.label("Mise à jour automatique",18,host.white),-2,0);
-  Switch sw=new Switch(host);sw.setText("Détecter automatiquement");sw.setTextColor(host.white);sw.setChecked(enabled());
-  sw.setOnCheckedChangeListener((b,v)->{prefs.edit().putBoolean("auto",v).apply();schedule();if(v)check(false);});
-  host.put(l,sw,48,0);
-  panelDate=host.label("",12,host.grey);host.put(l,panelDate,-2,0);
-  panelState=host.label(state,15,host.white);host.style(panelState,host.card);host.put(l,panelState,-2,0);
+  PreferencesScreen.toggle(host,l,"bell","Vérification automatique",enabled(),(b,v)->{
+   prefs.edit().putBoolean("auto",v).apply();schedule();if(v)check(false);
+  });
+  PreferencesScreen.divider(host,l);
+  LinearLayout summary=host.line(true);
+  summary.setPadding(host.dp(16),host.dp(13),host.dp(14),host.dp(12));
+  panelIcon=PreferencesScreen.image(host,"refresh-cw",host.cyan);
+  host.fixed(summary,panelIcon,20,20);
+  LinearLayout details=host.line(false);
+  details.setPadding(host.dp(12),0,0,0);
+  panelState=PreferencesScreen.text(host,state,15,host.white);
+  details.addView(panelState,new LinearLayout.LayoutParams(-1,-2));
+  panelDate=PreferencesScreen.text(host,"",12,host.grey);
+  panelDate.setPadding(0,host.dp(3),0,0);
+  details.addView(panelDate,new LinearLayout.LayoutParams(-1,-2));
+  summary.addView(details,new LinearLayout.LayoutParams(0,-2,1));
+  l.addView(summary,new LinearLayout.LayoutParams(-1,-2));
+  LinearLayout controls=host.line(false);
+  controls.setPadding(host.dp(12),0,host.dp(12),host.dp(12));
   panelProgress=new ProgressBar(host,null,android.R.attr.progressBarStyleHorizontal);panelProgress.setMax(100);
-  panelProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(host.cyan));host.put(l,panelProgress,5,0);
-  panelCheck=host.btn("Vérifier les mises à jour",false,()->check(true));host.put(l,panelCheck,-2,0);
-  panelAction=host.btn("Télécharger et installer",true,()->{if(readyToInstall)install();else if(available!=null)download();});host.put(l,panelAction,-2,0);
-  host.put(l,host.label("Les mises à jour conservent tes contacts et tes réglages. Android demande la confirmation d’installation.",12,host.grey),-2,0);
+  panelProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(host.cyan));
+  controls.addView(panelProgress,new LinearLayout.LayoutParams(-1,host.dp(8)));
+  panelAction=host.btn("Télécharger et installer",true,()->{if(readyToInstall)install();else if(available!=null)download();});
+  panelAction.setMinHeight(host.dp(48));
+  controls.addView(panelAction,new LinearLayout.LayoutParams(-1,-2));
+  panelCheck=host.btn("Vérifier maintenant",false,()->check(true));
+  panelCheck.setTextColor(host.cyan);panelCheck.setMinHeight(host.dp(48));
+  controls.addView(panelCheck,new LinearLayout.LayoutParams(-1,-2));
+  l.addView(controls,new LinearLayout.LayoutParams(-1,-2));
   refreshPanel();
  }
- void unbind(){panelState=null;panelDate=null;panelAction=null;panelCheck=null;panelProgress=null;}
+ void unbind(){panelState=null;panelDate=null;panelAction=null;panelCheck=null;panelProgress=null;panelIcon=null;}
  private void refreshPanel(){
   if(panelState==null)return;
+  boolean action=(readyToInstall||available!=null)&&!checking&&!downloading&&!installing;
+  boolean current=UP_TO_DATE.equals(state);
+  panelIcon.setImageDrawable(Icons.get(current?"check-circle":action||downloading?"download":"refresh-cw",current?host.green:host.cyan));
+  panelState.setAccessibilityLiveRegion(downloading?View.ACCESSIBILITY_LIVE_REGION_NONE:View.ACCESSIBILITY_LIVE_REGION_POLITE);
   panelState.setText(state);
   long time=prefs.getLong("update_last_check",0);
-  panelDate.setText(time==0?"Dernière vérification : jamais":"Dernière vérification : "+DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT,Locale.FRANCE).format(new Date(time)));
+  panelDate.setVisibility(time>0?View.VISIBLE:View.GONE);
+  if(time>0)panelDate.setText("Dernier contrôle le "+DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT,Locale.FRANCE).format(new Date(time)));
   panelProgress.setVisibility(downloading?View.VISIBLE:View.GONE);panelProgress.setProgress(percent);
   boolean canCheck=!checking&&!downloading&&!installing;
   panelCheck.setEnabled(canCheck);panelCheck.setAlpha(canCheck?1f:.5f);
-  boolean action=(readyToInstall||available!=null)&&!checking&&!downloading&&!installing;
+  panelCheck.setVisibility(downloading||installing?View.GONE:View.VISIBLE);
+  host.style(panelCheck,action?host.card:host.tint);
   panelAction.setVisibility(action?View.VISIBLE:View.GONE);
   panelAction.setEnabled(action);panelAction.setText(readyToInstall?"Installer la mise à jour":"Télécharger et installer");
  }
@@ -117,7 +142,7 @@ final class AppUpdater {
     ui(()->{
      checking=false;readyToInstall=cachedReady;available=r;
      prefs.edit().putLong("update_last_check",System.currentTimeMillis()).apply();
-     if(r==null){changed("Application à jour");if(manual)toast("Application à jour");return;}
+     if(r==null){changed(UP_TO_DATE);if(manual)toast(UP_TO_DATE);return;}
      if(readyToInstall){changed("Version "+r.version+" prête à être installée");if(manual)offer();return;}
      changed("Nouvelle version "+r.version+" disponible");
      if(manual||!r.tag.equals(prefs.getString("update_last_offer",""))){
@@ -160,7 +185,7 @@ final class AppUpdater {
   String description="Version installée : "+installed+"\nVersion disponible : "+r.version+"\nTaille : "+format(r.size)+"\n";
   if(!notes.isEmpty())description+="\n"+notes;
   description+="\n\nTéléchargement dans Extracteur Mail. Android demandera de confirmer l’installation.";
-  offerDialog=new AlertDialog.Builder(host).setTitle(readyToInstall?"Mise à jour téléchargée":"Mise à jour disponible")
+  offerDialog=PreferencesScreen.dialog(host).setTitle(readyToInstall?"Mise à jour téléchargée":"Mise à jour disponible")
     .setMessage(description).setNegativeButton("Plus tard",null)
     .setPositiveButton(readyToInstall?"Installer":"Télécharger et installer",(d,i)->{if(readyToInstall)install();else download();}).show();
  }
@@ -171,7 +196,7 @@ final class AppUpdater {
   LinearLayout box=host.line(false);box.setPadding(host.dp(18),host.dp(8),host.dp(18),host.dp(8));
   downloadText=host.label("Téléchargement : 0 %",16,host.white);host.put(box,downloadText,-2,0);
   downloadProgress=new ProgressBar(host,null,android.R.attr.progressBarStyleHorizontal);downloadProgress.setMax(100);downloadProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(host.cyan));host.put(box,downloadProgress,10,0);
-  downloadingDialog=new AlertDialog.Builder(host).setTitle("Extracteur Mail "+r.version).setView(box).setNegativeButton("Annuler",null).setCancelable(false).create();
+  downloadingDialog=PreferencesScreen.dialog(host).setTitle("Extracteur Mail "+r.version).setView(box).setNegativeButton("Annuler",null).setCancelable(false).create();
   downloadingDialog.setOnShowListener(d->downloadingDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->{cancel.set(true);downloadText.setText("Annulation…");v.setEnabled(false);}));
   downloadingDialog.show();
   io.submit(()->{
@@ -265,7 +290,7 @@ final class AppUpdater {
   if(!live()||!readyToInstall||installing)return;
   if(!resumed){installOnResume=true;return;}
   if(!host.getPackageManager().canRequestPackageInstalls()){
-   new AlertDialog.Builder(host).setTitle("Autoriser l’installation").setMessage("Android doit autoriser Extracteur Mail à installer ses mises à jour. Active « Autoriser cette source », puis reviens ici.").setNegativeButton("Plus tard",null)
+   PreferencesScreen.dialog(host).setTitle("Autoriser l’installation").setMessage("Android doit autoriser Extracteur Mail à installer ses mises à jour. Active « Autoriser cette source », puis reviens ici.").setNegativeButton("Plus tard",null)
     .setPositiveButton("Autoriser",(d,i)->{
      try{waitingPermission=true;host.startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+host.getPackageName())),INSTALL_PERMISSION);}
      catch(Exception e){waitingPermission=false;changed("Impossible d’ouvrir l’autorisation Android.");}

@@ -1,0 +1,53 @@
+name: Test Android 15 (migration 1.2.0 → 1.3.0)
+'on':
+  push:
+    branches: [main, 'ui/1.3.0']
+    paths:
+      - 'dist/Extracteur-Mail-1.3.0.apk'
+      - '.github/workflows/emulator.yml'
+      - 'qa/smoke.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Préparer Android 15 et KVM
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p captures
+          test -c /dev/kvm
+          sudo chmod 666 /dev/kvm
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          tools="$(find -L "$sdk/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -n 1)"
+          test -x "$tools"
+          export PATH="$(dirname "$tools"):$sdk/platform-tools:$sdk/emulator:$PATH"
+          printf '%s\n' "$sdk/platform-tools" "$sdk/emulator" >> "$GITHUB_PATH"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --sdk_root="$sdk" 'platform-tools' emulator "$image"
+          echo no | avdmanager create avd --force --name qa35 --package "$image" --device pixel_6
+          emulator -accel-check
+      - name: Installation, migration et navigation sur téléphone virtuel
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_SERIAL=emulator-5554
+          adb start-server
+          emulator -avd qa35 -port 5554 -accel on -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none -cores 2 -memory 3072 >captures/emulator.log 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          python3 qa/smoke.py
+      - name: Captures Android et rapports de navigation
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Captures-Android-15-1.3.0
+          path: captures/
+          if-no-files-found: warn
+          retention-days: 7

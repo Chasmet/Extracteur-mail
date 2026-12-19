@@ -11,6 +11,7 @@ java -jar "$T/ecj.jar" -proc:none -nowarn -1.8 -cp "$A:$T/jsoup.jar" -d out/clas
 (cd out/classes && zip -qr ../code.jar .)
 "$B/d8" --min-api 28 --lib "$A" --output out/dex out/code.jar "$T/jsoup.jar"
 (cd out/dex && zip -q ../base.apk classes*.dex)
+zip -q out/base.apk ICON-LICENSE.txt
 "$B/zipalign" -f 4 out/base.apk out/aligned.apk
-"$B/apksigner" sign --ks "$KEYSTORE" --ks-pass env:STOREPASS --out out/Extracteur-Mail-1.2.0.apk out/aligned.apk
-"$B/apksigner" verify --verbose --print-certs out/Extracteur-Mail-1.2.0.apk
+"$B/apksigner" sign --ks "$KEYSTORE" --ks-pass env:STOREPASS --out out/Extracteur-Mail-1.3.0.apk out/aligned.apk
+"$B/apksigner" verify --verbose --print-certs out/Extracteur-Mail-1.3.0.apk
