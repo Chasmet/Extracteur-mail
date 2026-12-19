@@ -1,0 +1,24 @@
+name: APK installable
+on:
+  push:
+    paths:
+      - 'dist/Extracteur-Mail-1.0.0.apk'
+      - '.github/workflows/apk-artifact.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier l'APK signée
+        run: |
+          echo '23f8942cf955f32b8c4dbcc095b2573b13c097a3ecc1a941b32e5d4d97aeee3c  dist/Extracteur-Mail-1.0.0.apk' | sha256sum -c
+          unzip -t dist/Extracteur-Mail-1.0.0.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Extracteur-Mail-1.0.0
+          path: dist/Extracteur-Mail-1.0.0.apk
+          if-no-files-found: error
+          retention-days: 30
