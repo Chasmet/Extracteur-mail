@@ -1,0 +1,31 @@
+name: APK 1.2.0 installable
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'dist/Extracteur-Mail-1.2.0.apk'
+      - '.github/workflows/apk-v120.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier la distribution signée
+        run: |
+          echo 'fafe4cc6451753425606523708c436a5eff08e8e8782e2e13189085775132b8f  dist/Extracteur-Mail-1.2.0.apk' | sha256sum -c
+          unzip -t dist/Extracteur-Mail-1.2.0.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Extracteur-Mail-1.2.0
+          path: dist/Extracteur-Mail-1.2.0.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publier la mise à jour GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release create v1.2.0 dist/Extracteur-Mail-1.2.0.apk --target "$GITHUB_SHA" --title "Extracteur Mail 1.2.0" --notes "Mises à jour intégrées : détection, téléchargement avec progression, validation de signature et ouverture de l’installateur Android. Aucune visite manuelle de GitHub pour les prochaines versions. SHA-256 : fafe4cc6451753425606523708c436a5eff08e8e8782e2e13189085775132b8f. Installer cette version une dernière fois manuellement depuis la version précédente."

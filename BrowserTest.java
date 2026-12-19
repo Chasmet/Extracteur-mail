@@ -3,6 +3,7 @@ public class BrowserTest {
  public static void main(String[] args){
   check("https://google.com",BrowserInput.resolve("google.com"));
   check("https://x.com",BrowserInput.resolve("http://x.com"));
+  check("https://x.com",BrowserInput.resolve("x"));
   check("https://www.google.com/search?q=rap+fran%C3%A7ais",BrowserInput.resolve("rap français"));
   check("https://www.tiktok.com/@demo",BrowserInput.resolve("www.tiktok.com/@demo"));
   check("",BrowserInput.resolve("javascript:alert(1)"));

@@ -20,7 +20,8 @@ import java.net.*;
 import org.json.*;
 
 public class Main extends Activity {
- static final String VERSION="1.1.0";
+ static final String VERSION="1.2.0";
+ AppUpdater updater;
  final int bg=0xff121820,card=0xff202a36,cyan=0xff36e1e4,white=0xffedf4fa,grey=0xffa4b4c5,muted=0xff293744,green=0xffa7e86c;
  LinearLayout root,body,nav,tools; FrameLayout viewport; WebView web; EditText address; TextView status,tabButton,desktopButton,browserNotice; ProgressBar progress;
  final ArrayList<BrowserTab> tabs=new ArrayList<>(); int selected=0;
@@ -66,7 +67,7 @@ public class Main extends Activity {
   db.execSQL("CREATE TABLE IF NOT EXISTS contacts(mail TEXT PRIMARY KEY, source TEXT)");
   db.execSQL("CREATE TABLE IF NOT EXISTS history(url TEXT PRIMARY KEY,title TEXT,visited INTEGER)");
   db.execSQL("CREATE TABLE IF NOT EXISTS favorites(url TEXT PRIMARY KEY,title TEXT,visited INTEGER)");
-  prefs=getSharedPreferences("settings",0);
+  prefs=getSharedPreferences("settings",0);updater=new AppUpdater(this,prefs);
   getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
   root=line(false);root.setBackgroundColor(bg);
   root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(dp(7)+i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),dp(7)+i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
@@ -76,7 +77,7 @@ public class Main extends Activity {
   setSelected(Math.min(selected,tabs.size()-1));
   show(1);
   // Affiche l'accueil immédiatement. Aucun chargement vide au premier lancement.
-  if(prefs.getBoolean("auto",false))check(false);
+
  }
  BrowserTab newTab(){
   BrowserTab b=new BrowserTab();
@@ -454,6 +455,7 @@ public class Main extends Activity {
  }
  @Override protected void onActivityResult(int r,int result,Intent data){
   super.onActivityResult(r,result,data);
+  if(r==AppUpdater.INSTALL_PERMISSION){updater.permissionResult();return;}
   if(r==23){if(result==RESULT_OK&&data!=null){ArrayList<String> a=data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);if(a!=null&&!a.isEmpty())go(a.get(0));}return;}
   if(result!=RESULT_OK||data==null||data.getData()==null)return;
   worker.submit(()->{try(Writer w=new BufferedWriter(new OutputStreamWriter(getContentResolver().openOutputStream(data.getData(),"wt"),"UTF-8"));Cursor c=db.rawQuery("SELECT mail,source FROM contacts ORDER BY mail",null)){
@@ -463,24 +465,14 @@ public class Main extends Activity {
   }catch(Exception e){runOnUiThread(()->note("Échec de l’export"));}});
  }
  void settings(){
-  LinearLayout l=line(false);Switch sw=new Switch(this);sw.setText("Vérifier au démarrage");sw.setChecked(prefs.getBoolean("auto",false));sw.setOnCheckedChangeListener((b,v)->prefs.edit().putBoolean("auto",v).apply());put(l,sw,54,0);
-  put(l,btn("Vérifier les mises à jour",true,()->check(true)),-2,0);
+  ScrollView scroll=new ScrollView(this);LinearLayout l=line(false);l.setPadding(dp(9),dp(8),dp(9),dp(8));scroll.addView(l);
+  updater.bind(l);
   put(l,btn("Effacer les sessions web",false,()->new AlertDialog.Builder(this).setTitle("Déconnecter les sites ?").setPositiveButton("Confirmer",(d,i)->{homePage();android.webkit.CookieManager.getInstance().removeAllCookies(null);WebStorage.getInstance().deleteAllData();for(BrowserTab b:tabs)b.view.clearCache(true);}).setNegativeButton("Annuler",null).show()),-2,0);
-  new AlertDialog.Builder(this).setTitle("Réglages · "+VERSION).setView(l).setNegativeButton("Fermer",null).show();
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Réglages").setView(scroll).setNegativeButton("Fermer",null).create();
+  dialog.setOnDismissListener(d->updater.unbind());dialog.show();
  }
- void check(boolean manual){
-  worker.submit(()->{try{
-   HttpURLConnection h=(HttpURLConnection)new URL("https://api.github.com/repos/Chasmet/Extracteur-mail/releases/latest").openConnection();h.setConnectTimeout(6000);h.setReadTimeout(7000);
-   if(h.getResponseCode()==404){if(manual)runOnUiThread(()->note("Aucune version publique disponible"));return;}
-   try(Scanner s=new Scanner(h.getInputStream(),"UTF-8").useDelimiter("\\A")){
-    JSONObject obj=new JSONObject(s.next());String tag=obj.getString("tag_name").replaceFirst("^v","");String[] parts=tag.split("\\.");
-    int[] now={1,1,0};boolean newer=false;for(int i=0;i<3;i++){int n=i<parts.length?Integer.parseInt(parts[i]):0;if(n!=now[i]){newer=n>now[i];break;}}
-    if(newer)runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())new AlertDialog.Builder(this).setTitle("Version "+tag+" disponible").setPositiveButton("Voir sur GitHub",(a,k)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Chasmet/Extracteur-mail/releases/latest")))).setNegativeButton("Fermer",null).show();});
-    else if(manual)runOnUiThread(()->note("Application à jour"));
-   }
-  }catch(Exception e){if(manual)runOnUiThread(()->note("Vérification indisponible"));}});
- }
+ @Override protected void onResume(){super.onResume();if(updater!=null)updater.resumed();}
  @Override public void onBackPressed(){if(tab==1&&!current().home){backPage();}else if(tab!=1){show(1);}else super.onBackPressed();}
- @Override protected void onPause(){pauseScan();persistTabs();android.webkit.CookieManager.getInstance().flush();super.onPause();}
- @Override protected void onDestroy(){epoch++;worker.shutdown();for(BrowserTab b:tabs){detach(b.view);b.view.destroy();}super.onDestroy();}
+ @Override protected void onPause(){if(updater!=null)updater.paused();pauseScan();persistTabs();android.webkit.CookieManager.getInstance().flush();super.onPause();}
+ @Override protected void onDestroy(){if(updater!=null)updater.destroy();epoch++;worker.shutdown();for(BrowserTab b:tabs){detach(b.view);b.view.destroy();}super.onDestroy();}
 }

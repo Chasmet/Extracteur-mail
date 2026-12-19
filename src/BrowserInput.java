@@ -10,6 +10,7 @@ public final class BrowserInput {
         String s=raw==null?"":raw.trim();
         if(s.isEmpty())return "";
         String low=s.toLowerCase(Locale.ROOT);
+        if(low.equals("x")||low.equals("twitter")||low.equals("https://x/"))return "https://x.com";
         if(low.matches("^(javascript|file|content|intent|data|about|ftp):.*"))return "";
         boolean explicit=low.startsWith("https://")||low.startsWith("http://");
         boolean host=!s.matches(".*\\s.*") && s.matches("(?i)[a-z0-9][a-z0-9.-]*\\.[a-z][a-z0-9-]*(?::[0-9]+)?(?:[/#?].*)?");

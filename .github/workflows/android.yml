@@ -23,9 +23,10 @@ jobs:
           curl -fsSL https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.39.0/ecj-3.39.0.jar -o "$TOOLS/ecj.jar"
           echo "5be1ccd3228ae5fd6eed1bd6d827bac2bc65b91c20e9957d16ea65f739f15302  $TOOLS/jsoup.jar" | sha256sum -c
           echo "01f5a92ac19bb2b3bf85e295a68f2c73c264369109158b566ce9b490af982948  $TOOLS/ecj.jar" | sha256sum -c
-          javac -cp "$TOOLS/jsoup.jar" -d tests src/Extract.java src/BrowserInput.java Test.java BrowserTest.java
+          javac -cp "$TOOLS/jsoup.jar" -d tests src/Extract.java src/BrowserInput.java src/UpdatePolicy.java Test.java BrowserTest.java UpdateTest.java
           java -cp "$TOOLS/jsoup.jar:tests" Test
           java -cp "$TOOLS/jsoup.jar:tests" BrowserTest
+          java -cp "$TOOLS/jsoup.jar:tests" UpdateTest
           export KEYSTORE="$TOOLS/ci.p12"
           export STOREPASS=$(openssl rand -hex 24)
           keytool -genkeypair -alias ci -keyalg RSA -keystore "$KEYSTORE" -storepass:env STOREPASS -dname "CN=CI ephemeral"
