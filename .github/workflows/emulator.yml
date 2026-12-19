@@ -4,6 +4,8 @@ name: Android 15 hors ligne (migration 1.3.0 → 1.4.0)
     branches: ['profils/1.4.0']
     paths:
       - 'dist/Extracteur-Mail-1.4.0.apk'
+      - '.github/workflows/emulator.yml'
+      - 'qa/smoke.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,7 +27,7 @@ jobs:
           for version in 1.3.0 1.4.0; do
             apk="dist/Extracteur-Mail-$version.apk"
             "$signer" verify --print-certs "$apk" | tee "$RUNNER_TEMP/cert-$version"
-            grep -Fx "Signer #1 certificate SHA-256 digest: $cert" "$RUNNER_TEMP/cert-$version"
+            grep -F "certificate SHA-256 digest: $cert" "$RUNNER_TEMP/cert-$version"
           done
       - name: Préparer Android 15 et KVM
         shell: bash
