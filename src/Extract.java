@@ -9,9 +9,9 @@ public final class Extract {
   Element doc=Jsoup.parseBodyFragment(html).body();
   StringBuilder s=new StringBuilder(doc.wholeText());
   for(Element a:doc.select("a[href^=mailto:]"))s.append('\n').append(a.attr("href").substring(7).split("\\?",2)[0]);
-  Matcher m=MAIL.matcher(s.toString().replaceAll("(?i)\\s*(\\[at\\]|\\(at\\)|\\(@\\))\\s*","@").replaceAll("(?i)\\s*(\\[dot\\]|\\(dot\\))\\s*","."));
+  Matcher m=MAIL.matcher(s.toString().replace('\u00a0',' ').replace('\u202f',' ').replaceAll("(?i)\\s*(\\[at\\]|\\(at\\)|\\(@\\))\\s*","@").replaceAll("(?i)\\s*(\\[dot\\]|\\(dot\\))\\s*","."));
   Set<String> emails=new LinkedHashSet<>();
-  while(m.find()){String e=m.group().toLowerCase(Locale.ROOT);if(!e.contains("..")&&!e.contains(".@")&&e.length()<=254)emails.add(e);}
+  while(m.find()){String e=m.group().toLowerCase(Locale.ROOT);if(!e.contains("..")&&!e.contains(".@")&&e.length()<=254&&PublicTld.recognized(e))emails.add(e);}
   return emails;
  }
  public static String csv(String val){return "\""+val.replace("\"","\"\"")+"\"";}

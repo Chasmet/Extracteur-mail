@@ -18,7 +18,7 @@ jobs:
         run: |
           set -euo pipefail
           file=dist/Extracteur-Mail-1.4.0.apk
-          echo "e69a1effb53c23b70d41cbde9b9bfa8581b42e7f8b270a385041609c4ff1edd3  $file" | sha256sum -c
+          echo "1292d2e268af49581677ab124a3f01959849404af3fb5a2a70948685921591a3  $file" | sha256sum -c
           unzip -tq "$file"
           build="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
           "$build" verify --print-certs "$file" | tee /tmp/cert

@@ -55,9 +55,17 @@ def boot():
 def check_offline():
     if shell("settings", "get", "global", "airplane_mode_on") != "1":
         raise RuntimeError("Mode avion désactivé")
-    # 0 = désactivé manuellement, 3 = désactivé par le mode avion.
-    if shell("settings", "get", "global", "wifi_on") not in {"0", "3"}:
-        raise RuntimeError("Wi-Fi actif")
+    # La valeur persistée peut conserver le réglage antérieur au mode avion.
+    # Vérifier l’état radio courant en plus de l’isolation réseau de la VM.
+    for _ in range(10):
+        shell("cmd", "wifi", "set-wifi-enabled", "disabled", check=False)
+        time.sleep(1)
+        state = shell("cmd", "wifi", "status", check=False)
+        if re.search(r"wi-?fi is disabled", state, re.I):
+            return
+        if not state and shell("settings", "get", "global", "wifi_on") in {"0", "3"}:
+            return
+    raise RuntimeError("État radio inattendu sur l’émulateur : " + state[:160])
 
 
 def install(version, code):
