@@ -23,7 +23,7 @@ public class Main extends Activity {
  static final String VERSION="1.3.0";
  AppUpdater updater;
  int bg,card,cyan,white,grey,muted,green,danger,tint;
- boolean light,imeOpen;
+ boolean light,imeOpen,focusMode;
  ContactsScreen contactsScreen;
  LinearLayout root,body,nav,tools,bar; FrameLayout viewport; WebView web;
  EditText address; TextView status; ProgressBar progress;
@@ -111,9 +111,10 @@ public class Main extends Activity {
   root.setPadding(l,top,r,bottom);chrome();
  }
  void chrome(){
-  nav.setVisibility(imeOpen?View.GONE:View.VISIBLE);
+  boolean full=focusMode&&tab==1&&viewport!=null&&!current().home&&!active;
+  nav.setVisibility(imeOpen||full?View.GONE:View.VISIBLE);
   if(tab==1&&viewport!=null){
-   boolean compact=imeOpen||current().home;
+   boolean compact=imeOpen||current().home||full;
    tools.setVisibility(compact?View.GONE:View.VISIBLE);
    status.setVisibility(compact||status.length()==0?View.GONE:View.VISIBLE);
   }
@@ -167,7 +168,7 @@ public class Main extends Activity {
    @Override public void onPageStarted(WebView x,String u,Bitmap bitmap){
     if(b.home||"about:blank".equals(u))return;
     b.url=u;b.home=false;b.loaded=false;b.busy=true;b.error="";b.progress=1;
-    if(selected(b)){if(active)finishScan("Navigation détectée");message="";syncPage(b);refreshBrowser();}
+    if(selected(b)){if(address!=null&&address.hasFocus())hideKeyboard();if(active)finishScan("Navigation détectée");message="";syncPage(b);refreshBrowser();}
    }
    @Override public void onPageFinished(WebView x,String u){
     if(b.home||"about:blank".equals(u))return;
@@ -245,13 +246,13 @@ public class Main extends Activity {
  void switchTab(int n){
   if(n<0||n>=tabs.size())return;
   if(n!=selected&&active)finishScan("Changement d’onglet");
-  if(n!=selected)message="";
+  if(n!=selected){message="";focusMode=false;}
   setSelected(n);show(1);persistTabs();
  }
  void closeTab(int n){
   if(n<0||n>=tabs.size())return;
   if(active&&n==selected)finishScan("Onglet fermé");
-  if(n==selected)message="";
+  if(n==selected){message="";focusMode=false;}
   BrowserTab old=tabs.remove(n);detach(old.view);old.view.destroy();if(tabs.isEmpty())tabs.add(newTab());if(n<selected)selected--;
   selected=Math.max(0,Math.min(selected,tabs.size()-1));setSelected(selected);show(1);persistTabs();
  }
@@ -261,6 +262,7 @@ public class Main extends Activity {
  }
  void show(int t){
   hideKeyboard();
+  focusMode=false;
   if(tab==2)contactsScreen.leave();
   if(tab==3)updater.unbind();
   if(active&&t!=1)pauseScan();
@@ -335,7 +337,7 @@ public class Main extends Activity {
  }
  void refreshBrowser(){
   if(tab!=1||viewport==null||tabs.isEmpty())return;
-  BrowserTab b=current();bar.setVisibility(b.home?View.GONE:View.VISIBLE);
+  BrowserTab b=current();if(!b.error.isEmpty())focusMode=false;bar.setVisibility(b.home?View.GONE:View.VISIBLE);
   if(!address.hasFocus())address.setText(host(b.url));
   progress.setProgress(b.progress);progress.setVisibility(!b.home&&b.busy&&b.progress<100?View.VISIBLE:View.GONE);
   if(!b.home&&b.error.isEmpty()){
@@ -347,6 +349,7 @@ public class Main extends Activity {
   controls();
  }
  void homePage(){
+  focusMode=false;
   if(active)finishScan("Retour à l’accueil");
   BrowserTab b=current();b.view.stopLoading();b.home=true;b.busy=false;b.error="";b.loaded=false;syncPage(b);hideKeyboard();refreshBrowser();persistTabs();
  }
@@ -361,7 +364,7 @@ public class Main extends Activity {
    b.view.getSettings().setUserAgentString(ua);b.view.getSettings().setLoadWithOverviewMode(true);
   }else b.view.getSettings().setUserAgentString(b.ua);
  }
- void toggleDesktop(){BrowserTab b=current();b.desktop=!b.desktop;useDesktop(b);persistTabs();if(!b.home)reloadPage();show(1);note(b.desktop?"Mode ordinateur":"Mode mobile");}
+ void toggleDesktop(){BrowserTab b=current();b.desktop=!b.desktop;useDesktop(b);persistTabs();if(!b.home&&!demoPage())reloadPage();show(1);note(b.desktop?"Mode ordinateur":"Mode mobile");}
  void loadTab(BrowserTab b,String u){
   if(!BrowserInput.safeHttps(u)){note("Cette adresse ne peut pas être ouverte.");return;}
   if(active)finishScan("Nouvelle navigation");
@@ -424,8 +427,9 @@ public class Main extends Activity {
    });
   }
   s.option("history","Historique",()->showSaved(false));s.option("star","Favoris",()->showSaved(true));
-  s.option(b.desktop?"smartphone":"monitor",b.desktop?"Passer en mode mobile":"Mode ordinateur",this::toggleDesktop);
+  if(b.home||!demoPage())s.option(b.desktop?"smartphone":"monitor",b.desktop?"Passer en mode mobile":"Mode ordinateur",this::toggleDesktop);
   if(!b.home&&!demoPage()){
+   s.option(focusMode?"minimize":"maximize",focusMode?"Afficher les commandes":"Agrandir la page",()->{focusMode=!focusMode;chrome();});
    s.option("translate","Traduire en français",this::translatePage);
    s.option("copy","Copier l’adresse",()->{((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("URL",b.url));note("Adresse copiée");});
    s.option("external-link","Ouvrir dans un autre navigateur",()->external(b.url));
@@ -565,9 +569,10 @@ public class Main extends Activity {
   add(l,btn("Réessayer",true,()->loadTab(b,b.url)),24);add(l,btn("Ouvrir dans un autre navigateur",false,()->external(b.url)),8);add(l,btn("Accueil web",false,this::homePage),8);return scroll;
  }
  void demo(){
+  focusMode=false;
   if(active)finishScan("Nouvelle page");
   if(tab!=1)show(1);
-  if(!current().home&&!demoPage()){
+  if(!demoPage()&&(!current().home||BrowserInput.safeHttps(current().url))){
    if(tabs.size()>=8){note("Ferme un onglet pour lancer la démo.");return;}
    addTab();
   }
@@ -589,7 +594,7 @@ public class Main extends Activity {
    if(getResources().getConfiguration().screenWidthDp>=360){
     LinearLayout group=line(true);group.setGravity(Gravity.CENTER);style(group,cyan);
     fixed(group,glyph("scan",light?Color.WHITE:bg),20,20);launch.setBackground(null);launch.setForeground(null);launch.setClickable(false);launch.setFocusable(false);
-    group.addView(launch);touch(group,this::start);group.setEnabled(ready&&!loading);group.setAlpha(group.isEnabled()?1f:.44f);put(tools,group,-2,1);
+    launch.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);group.setContentDescription("Extraire les e-mails");group.addView(launch);touch(group,this::start);group.setEnabled(ready&&!loading);group.setAlpha(group.isEnabled()?1f:.44f);put(tools,group,-2,1);
    }else{launch.setEnabled(ready&&!loading);launch.setAlpha(launch.isEnabled()?1f:.45f);put(tools,launch,-2,1);}
   }else{
    status.setClickable(false);status.setText((paused?"En pause":site.equals("demo.invalid")?"Démo":"En cours")+"  ·  "+added+(added==1?" trouvé":" trouvés")+(site.equals("demo.invalid")?"":"  ·  "+dupes+(dupes==1?" doublon":" doublons")));
@@ -671,6 +676,7 @@ public class Main extends Activity {
  }
  @Override protected void onResume(){super.onResume();if(updater!=null)updater.resumed();}
  @Override public void onBackPressed(){
+  if(tab==1&&focusMode){focusMode=false;chrome();return;}
   if(tab==2&&contactsScreen.back())return;
   if(tab==1&&address!=null&&address.hasFocus()){hideKeyboard();return;}
   if(tab==1&&!current().home){backPage();}else if(tab!=1){show(1);}else super.onBackPressed();

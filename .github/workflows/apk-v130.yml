@@ -1,0 +1,39 @@
+name: Distribution signée Extracteur Mail 1.3.0
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'dist/Extracteur-Mail-1.3.0.apk'
+      - '.github/workflows/apk-v130.yml'
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Vérifier la distribution signée
+        run: |
+          set -euo pipefail
+          file=dist/Extracteur-Mail-1.3.0.apk
+          echo "8d7d7ba18340980343cb62e68c13bbb34374057f6eadb91a7496356d529b050d  $file" | sha256sum -c
+          unzip -tq "$file"
+          build="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          "$build" verify --print-certs "$file" | tee /tmp/cert
+          grep -F 'certificate SHA-256 digest: 42d84fdf0e45ee4f2a892b529fd9f84a5d56bb600d6a7089b125ee4fce477fee' /tmp/cert
+          "$(dirname "$build")/aapt" dump badging "$file" >/tmp/pkg
+          grep -F "package: name='com.sync30.extracteurmail' versionCode='4' versionName='1.3.0'" /tmp/pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Extracteur-Mail-1.3.0
+          path: dist/Extracteur-Mail-1.3.0.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publier la mise à jour personnelle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create v1.3.0 dist/Extracteur-Mail-1.3.0.apk --target "$GITHUB_SHA" --title "Extracteur Mail 1.3.0" --notes "Nouvel accueil web et quatre onglets. Recherche et sélection multiple des contacts, export filtré, historique des collectes et démo sans enregistrement. Thèmes sombre, clair ou système et réglage de la taille du texte web. Installe la mise à jour sans désinstaller l’application."

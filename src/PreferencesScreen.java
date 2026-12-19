@@ -53,7 +53,7 @@ final class PreferencesScreen {
             }));
         divider(h,privacy);
         action(h,privacy,"lock","Déconnecter tous les sites",h.danger,()->confirm(h,
-            "Déconnecter tous les sites ?","Les cookies et les données des sites seront supprimés. Tu devras te reconnecter. Les contacts resteront dans l’application.",
+            "Déconnecter tous les sites ?","Les onglets seront fermés. Les cookies et les données des sites seront supprimés. Tu devras te reconnecter. Les contacts resteront dans l’application.",
             "Déconnecter",h::clearSessions));
 
         TextView footer=text(h,"Sync 30 Numérique  ·  Version "+h.updater.installedVersion(),13,h.grey);

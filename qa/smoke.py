@@ -195,6 +195,40 @@ def main():
         print("OK : contact fictif conservé.")
     else:
         print("::warning::Conservation des contacts non testée, voir legacy-error.txt.")
+    # Tester uniquement les données synthétiques de l'émulateur, hors ligne.
+    click(r"^Réglages$")
+    click(r"^Clair$")
+    tree = wait(r"^Clair$")
+    if not any(n.get("selected") == "true" and n.get("text") == "Clair" for n in tree.iter("node")):
+        raise RuntimeError("Thème clair non sélectionné")
+    capture("07-clair", tree)
+    click(r"^Web$")
+    capture("08-clair-web", wait(r"Accès rapides"))
+    click(r"^Réglages$")
+    click(r"^Sombre$")
+    click(r"^Web$")
+    click("Tester la collecte")
+    capture("09-navigateur", wait(r"Extraire les e-mails|^Extraire$"))
+    click(r"Extraire les e-mails|^Extraire$")
+    click(r"^Lancer$")
+    capture("10-demo", wait(r"20 sur 20 détectés", timeout=48))
+    click(r"^Contacts$")
+    if not legacy_issue:
+        wait(r"^20 contacts$")
+        click(r"^Sélectionner studio\d+@example.org$")
+        capture("11-selection", wait(r"1 sélectionné"))
+        click(r"^Exporter$")
+        capture("12-export", wait(r"Exporter 1 contact"))
+        click(r"^Annuler$")
+        click(r"^Annuler la sélection$")
+        click(r"^Rechercher un contact$")
+        shell("input", "text", "studio17")
+        capture("13-recherche", wait(r"1 contact sur 20"))
+        print("OK : recherche et export ciblé jusqu’au choix du format.")
+    elif coords(wait(), "Aucun contact") is None:
+        print("::warning::Impossible de contrôler le total de contacts préexistants.")
+    check_crashes()
+    print("OK : thèmes et démonstration vérifiés.")
 
 
 if __name__ == "__main__":
