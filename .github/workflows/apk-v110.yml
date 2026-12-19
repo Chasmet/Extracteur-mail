@@ -1,0 +1,31 @@
+name: APK 1.1.0 installable
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'dist/Extracteur-Mail-1.1.0.apk'
+      - '.github/workflows/apk-v110.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier la distribution signée
+        run: |
+          echo 'f47580b5e1a582d021c071881f11bda72914765b490e863deac585a5eebfae7c  dist/Extracteur-Mail-1.1.0.apk' | sha256sum -c
+          unzip -t dist/Extracteur-Mail-1.1.0.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Extracteur-Mail-1.1.0
+          path: dist/Extracteur-Mail-1.1.0.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publier la mise à jour GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release create v1.1.0 dist/Extracteur-Mail-1.1.0.apk --target "$GITHUB_SHA" --title "Extracteur Mail 1.1.0" --notes "Navigateur Android repensé, recherche Google, onglets, favoris, historique, mode ordinateur et diagnostic de navigation. APK de test signée avec le certificat de la 1.0.0. SHA-256 : f47580b5e1a582d021c071881f11bda72914765b490e863deac585a5eebfae7c. Installation manuelle sur Android."
