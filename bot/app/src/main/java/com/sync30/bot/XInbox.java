@@ -267,8 +267,8 @@ public final class XInbox {
             active(stopped);
             String base = path+(page.isEmpty()?"":"&pagination_token="+URLEncoder.encode(page,"UTF-8"));
             JSONObject data;
-            try {data = request(base+"&post.fields=author_id,possibly_sensitive",auth,null);}
-            catch (BadQuery e) {data = request(base+"&tweet.fields=author_id,possibly_sensitive",auth,null);}
+            try {data = request(base+"&post.fields=possibly_sensitive&expansions=author_id",auth,null);}
+            catch (BadQuery e) {data = request(base+"&tweet.fields=author_id,possibly_sensitive&expansions=author_id",auth,null);}
             JSONObject meta = data.getJSONObject("meta");
             JSONArray mentions = data.optJSONArray("data");
             int total = meta.getInt("result_count");
