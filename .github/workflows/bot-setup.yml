@@ -22,7 +22,7 @@ jobs:
           cd kit
           touch settings.gradle
           gradle wrapper --gradle-version 8.7 --distribution-type bin --gradle-distribution-sha256-sum "$(curl -fsSL https://services.gradle.org/distributions/gradle-8.7-bin.zip.sha256)"
-          sdkmanager 'platforms;android-34' 'build-tools;34.0.0' >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-34' 'build-tools;34.0.0' >/dev/null
           cp "$ANDROID_HOME/build-tools/34.0.0/lib/apksigner.jar" .
           cp "$ANDROID_HOME/platforms/android-34/android.jar" .
           sha256sum *.jar gradle/wrapper/*.jar
