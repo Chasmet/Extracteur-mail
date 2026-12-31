@@ -1,0 +1,18 @@
+name: CHK Bot – Navigation
+on:
+  push:
+    branches: [bot-android]
+    paths: ['bot/app/src/main/assets/**','bot/qa/test_navigation.py','.github/workflows/bot-web.yml']
+permissions: { contents: read }
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          pip -q install playwright
+          CHROME_BIN="$(command -v google-chrome)" python3 bot/qa/test_navigation.py

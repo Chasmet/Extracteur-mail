@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Atelier local</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0C111C;color:#F1F4FA;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+main{width:100%;max-width:660px;margin:0 auto;padding:18px 16px 42px}
+header,.person,footer,.byline{display:flex;align-items:center}
+header,footer{justify-content:space-between;gap:8px;flex-wrap:wrap}
+h1{font-size:21px;letter-spacing:-.4px;margin:0}
+p{margin:0}
+.hint,small{font-size:13px;color:#AEBBD1}
+.hint{margin:5px 0 18px;max-width:32em}
+button,textarea{font:inherit;color:inherit}
+button{min-height:44px;background:transparent;color:#6FE1CE;border:0;padding:7px 0;font-size:14px;font-weight:650;cursor:pointer}
+button:active{opacity:.72}
+button:focus-visible,textarea:focus{outline:2px solid #6FE1CE;outline-offset:2px}
+.reset{color:#C1CDDF;font-size:13px}
+article{border:1px solid #263247;border-radius:17px;background:#141D2C;padding:15px 16px 6px;margin:12px 0}
+.person{gap:10px}
+.avatar{display:flex;width:36px;height:36px;flex:0 0 36px;align-items:center;justify-content:center;border-radius:50%;font-weight:750;background:#253750;color:#B5D4FF}
+[data-author="Sami"] .avatar{background:#3B314B;color:#DEC3FF}
+[data-author="Maya"] .avatar{background:#463529;color:#FFD19D}
+.author{font-size:15px}
+.post-content{margin:12px 0 4px;line-height:1.55}
+textarea{display:block;width:100%;min-height:88px;padding:10px 12px;border-radius:10px;border:1px solid #51637C;background:#0C111C;resize:vertical}
+form{margin:12px 0 7px}
+form button{padding:9px 16px;background:#6FE1CE;color:#0C111C;border-radius:20px;margin-top:10px}
+.reply-box{margin:14px 0 10px;padding-left:12px;border-left:2px solid #6FE1CE}
+.reply-box small{color:#6FE1CE;font-weight:650}
+.reply-text{white-space:pre-wrap;margin:3px 0;font-size:15px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Atelier local</h1>
+<button type="button" class="reset" id="reset">Réinitialiser</button>
+</header>
+<p class="hint">Essaie le bot sur ces cinq messages. Les réponses restent sur cette page et disparaissent au rechargement.</p>
+<div id="feed" role="feed" aria-label="Messages de test"></div>
+<p class="hint" id="summary" aria-live="polite">Aucune réponse enregistrée.</p>
+</main>
+<script>
+(function () {
+    'use strict';
+    var messages = [
+        ['Nora','fr','Est-ce que ton jeu de football fonctionne hors ligne sur Android ?'],
+        ['Sami','en','Is there an English version of your Android app? I’d like to try it.'],
+        ['Nora','fr','Je joue aussi sur tablette Android. Comment reprendre ma partie dessus ?'],
+        ['Maya','fr','J’ai installé la mise à jour Android. Merci pour les nouveaux décors !'],
+        ['Sami','en','Does the latest Android update keep my saved games?']
+    ];
+    var authors = {}, total = 0;
+    function create(tag, css, text) {
+        var node=document.createElement(tag);
+        if (css) node.className=css;
+        if (text) node.textContent=text;
+        return node;
+    }
+    function add(item, index) {
+        var card=create('article'), person=create('div','person'), footer=create('footer');
+        var avatar=create('span','avatar',item[0].charAt(0));
+        avatar.setAttribute('aria-hidden','true');
+        person.appendChild(avatar);
+        person.appendChild(create('strong','author',item[0]));
+        card.id='message-'+(index+1);
+        card.setAttribute('data-post-id',String(index+1));
+        card.setAttribute('data-author',item[0]);
+        card.appendChild(person);
+        var body=create('p','post-content',item[2]);
+        body.lang=item[1];
+        card.appendChild(body);
+        var open=create('button','','Répondre'), form=create('form'), field=create('textarea');
+        open.type='button';
+        form.id='form-'+(index+1);
+        form.method='post';
+        form.hidden=true;
+        open.setAttribute('aria-controls',form.id);
+        open.setAttribute('aria-expanded','false');
+        footer.appendChild(create('small','',item[1]==='fr' ? 'Français' : 'English'));
+        footer.appendChild(open);
+        card.appendChild(footer);
+        field.setAttribute('aria-label','Réponse à '+item[0]);
+        field.setAttribute('autocomplete','off');
+        field.maxLength=2000;
+        field.required=true;
+        field.placeholder='Ta réponse à '+item[0];
+        var submit=create('button','','Publier la réponse');
+        submit.type='submit';
+        form.appendChild(field);
+        form.appendChild(submit);
+        card.appendChild(form);
+        open.onclick=function () {
+            form.hidden=!form.hidden;
+            open.setAttribute('aria-expanded',String(!form.hidden));
+            open.textContent=form.hidden ? 'Répondre' : 'Replier';
+        };
+        form.onsubmit=function (event) {
+            event.preventDefault();
+            var value=field.value.trim();
+            if (!value || submit.disabled) return;
+            submit.disabled=true;
+            var reply=create('div','reply-box');
+            reply.appendChild(create('small','','Ta réponse à '+item[0]));
+            reply.appendChild(create('p','reply-text',value));
+            card.appendChild(reply);
+            field.value='';
+            form.hidden=true;
+            footer.hidden=true;
+            total++;
+            authors[item[0]]=true;
+            var people=Object.keys(authors).length;
+            document.getElementById('summary').textContent=total+(total>1 ? ' réponses' : ' réponse')+
+                ' pour '+people+(people>1 ? ' personnes.' : ' personne.')+
+                (total>people ? ' Au moins une personne a reçu plusieurs réponses.' : '');
+        };
+        document.getElementById('feed').appendChild(card);
+    }
+    messages.forEach(add);
+    document.getElementById('reset').onclick=function () { location.reload(); };
+})();
+</script>
+</body>
+</html>
