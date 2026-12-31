@@ -31,6 +31,16 @@ final class Site {
         if(!v.contains("://"))v="https://"+v;
         return host(v).isEmpty()?"":v;
     }
+    /** Follow only same-site discussion permalinks. Never visit arbitrary action links. */
+    static boolean discussion(String base,String link){
+        String h=host(base);
+        if(h.isEmpty()||!h.equals(host(link))||x(base)||x(link)||base.equals(link))return false;
+        URI target=URI.create(link);
+        String path=target.getRawPath();
+        if (target.getRawQuery()!=null||target.getRawFragment()!=null||path==null||path.length()>420)return false;
+        if(!path.matches("/(?:[A-Za-z0-9_-]+/){0,3}(?:posts?|topics?|threads?|discussions?|comments?|articles?|t|p|status)/[A-Za-z0-9_-]+(?:/[0-9]+)?/?"))return false;
+        return !path.matches("(?i).*/(?:delete|remove|action|logout|admin|edit|settings|login|unsubscribe|new|moderate|buy|billing|auth|payment|confirm)(?:/.*)?");
+    }
     static String key(String domain,String author) {
         return domain+"\u001f"+author.trim().replaceFirst("^@","").toLowerCase(Locale.ROOT).replaceAll("\\s+"," ");
     }

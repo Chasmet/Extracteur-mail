@@ -163,7 +163,10 @@ if __name__=="__main__":
     except Exception:
         try:
             (OUT/"echec.png").write_bytes(adb("exec-out","screencap","-p"))
-            data=adb("logcat","-d","-t","500",check=False).decode(errors="replace")
+            crash=adb("logcat","-b","crash","-d",check=False)
+            (OUT/"crash.txt").write_bytes(crash)
+            print(crash.decode(errors="replace")[-4200:])
+            data=adb("logcat","-d","-t","7000",check=False).decode(errors="replace")
             (OUT/"logs.txt").write_text(data)
             print((OUT/"last.xml").read_text()[-2500:] if (OUT/"last.xml").exists() else data[-1800:])
         finally:raise

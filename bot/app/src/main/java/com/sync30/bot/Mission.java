@@ -10,8 +10,13 @@ import java.util.*;
 final class Mission {
     private final MainActivity a;
     private final Handler h=new Handler(Looper.getMainLooper());
-    private final String url,domain,filter,template,examples,self;
-    private final boolean automatic;
+    private String url;
+    private final String origin,domain,filter,template,examples,self;
+    private final boolean automatic,explore;
+    private final Set<String> visited=new HashSet<>();
+    private boolean loading;
+    private int scrollY;
+    private final Runnable deadline=()->stop("La discussion n’a pas fini de charger.");
     private final int limit;
     private final Set<String> seen=new HashSet<>(),ownTexts=new HashSet<>();
     private boolean done,uncertain;
@@ -20,9 +25,24 @@ final class Mission {
     private AlertDialog choice;
     private long ticket;
     interface Callback {void run(JSONObject j);}
-    Mission(MainActivity a,String url,String filter,String template,String examples,boolean automatic,int limit,String self){
-        this.a=a;this.url=url;domain=Site.host(url);this.filter=filter;this.template=template;this.examples=examples;
+    Mission(MainActivity a,String url,String filter,String template,String examples,boolean automatic,int limit,String self,boolean explore){
+        this.a=a;this.url=url;this.origin=url;this.explore=explore;domain=Site.host(url);this.filter=filter;this.template=template;this.examples=examples;
         this.automatic=automatic;this.limit=limit;this.self=self;
+    }
+    // A navigation is allowed only if we explicitly requested the exact URL.
+    private void go(String next){
+        if(!live()||uncertain){stop("Changement de page.");return;}
+        if(origin.equals(url))scrollY=a.web.getScrollY();
+        stalls=0;ticket++;loading=true;url=next;
+        a.showStatus(origin.equals(next)?"Retour au fil…":"Lecture de la discussion…");
+        h.postDelayed(deadline,20000);
+        a.web.loadUrl(next);
+    }
+    boolean expects(String next){return loading&&url.equals(next)&&!done&&a.foreground;}
+    void loaded(String next){
+        if(!expects(next)||!live())return;
+        h.removeCallbacks(deadline);loading=false;
+        later(()->{if(origin.equals(next))a.web.scrollTo(0,scrollY);later(this::scan,500);},850);
     }
     void start(){a.showStatus("Lecture de la page…");later(this::scan,300);}
     boolean live(){return !done&&a.mission==this&&a.foreground&&!a.isFinishing()&&url.equals(a.web.getUrl());}
@@ -70,6 +90,11 @@ final class Mission {
                 if(by.isEmpty()||by.length()>100||body.isEmpty()||ownTexts.contains(body)||Site.key(domain,by).equals(Site.key(domain,self)))continue;
                 if(a.history.known(domain,by,key)){dupes++;continue;}
                 if(!ReplyEngine.matches(filter,body))continue;
+                String link=p.optString("url");
+                if(explore&&origin.equals(url)&&visited.size()<8&&Site.discussion(origin,link)&&visited.add(link)){
+                    // Evaluate the full post again in its own document before acting.
+                    seen.remove(key);read--;go(link);return;
+                }
                 String msg=ReplyEngine.draft(filter,template,by,body,examples).trim();
                 if(msg.isEmpty()||msg.length()>2000)continue;
                 author=by;id=key;post=body;text=msg;stalls=0;
@@ -77,6 +102,7 @@ final class Mission {
             }
             command("scroll",result->{
                 if(result.optBoolean("moved"))stalls=0;else stalls++;
+                if(stalls>2&&!url.equals(origin)){go(origin);return;}
                 if(stalls>2)stop(read==0?"Aucun article reconnu. Essaie le texte copié.":"Fin du fil ou aucun autre résultat.");
                 else later(this::scan,stalls>0?1400:800);
             });
@@ -85,7 +111,7 @@ final class Mission {
     void review(String link){
         LinearLayout box=a.column();a.add(box,a.txt(post,15,a.white),0);
         EditText msg=a.field("Ta réponse",text,4,2000);a.add(box,msg,14);
-        if(!link.isEmpty()&&domain.equals(Site.host(link)))a.add(box,a.btn("Ouvrir la discussion",false,()->{stop("Discussion ouverte.");a.browse(link);}),6);
+        if(Site.discussion(url,link))a.add(box,a.btn("Ouvrir la discussion",false,()->{stop("Discussion ouverte.");a.browse(link);}),6);
         a.add(box,a.btn("Ignorer cet auteur",false,()->{
             a.history.reserve(domain,author,id,"Ignoré");choice.dismiss();later(this::scan,250);
         }),4);

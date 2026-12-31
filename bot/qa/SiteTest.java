@@ -21,6 +21,16 @@ public class SiteTest {
         yes(!UpdatePolicy.assetAllowed("bot-v1.0.0","CHK-Bot-1.0.0.apk","https://evil.com/CHK-Bot-1.0.0.apk"));
         yes(!UpdatePolicy.redirectAllowed("https://github.com.evil.example"));
         yes(UpdatePolicy.requiredDigest("sha256:111111")==null);
+        String root="https://forum.test/feed";
+        yes(Site.discussion(root,"https://forum.test/t/nouveautes/123"));
+        yes(Site.discussion(root,"https://forum.test/post/42"));
+        yes(!Site.discussion(root,"https://forum.test/post/42?token=abc"));
+        yes(!Site.discussion(root,"https://forum.test/post/delete"));
+        yes(!Site.discussion(root,"https://forum.test/logout/post/42"));
+        yes(!Site.discussion(root,"https://forum.test/logout"));
+        yes(!Site.discussion(root,"https://forum.test/post/../admin"));
+        yes(!Site.discussion(root,"https://example.com/post/42"));
+        yes(!Site.discussion("https://x.com/","https://x.com/u/status/1"));
         System.out.println("Sites et canal de mise à jour · "+checks+" contrôles réussis");
     }
 }

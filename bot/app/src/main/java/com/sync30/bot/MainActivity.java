@@ -137,19 +137,20 @@ public final class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v,String url){return Site.host(url).isEmpty();}
             public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return Site.host(r.getUrl().toString()).isEmpty();}
             public void onPageStarted(WebView v,String url,Bitmap icon){
-                stop("Changement de page.");if(!atHome)address.setText(url);
+                if(mission!=null&&!mission.expects(url))stop("Changement de page.");if(!atHome)address.setText(url);
                 if(Site.DEMO.equals(url))history.resetDemo();
             }
             public void doUpdateVisitedHistory(WebView v,String url,boolean reload){
-                if(mission!=null&&!mission.live())stop("Changement de page.");
+                if(mission!=null&&!mission.live()&&!mission.expects(url))stop("Changement de page.");
                 if(!atHome&&!address.isFocused())address.setText(url);
             }
             public void onPageFinished(WebView v,String url){
                 if(atHome||!url.equals(v.getUrl()))return;
                 address.setText(url);CookieManager.getInstance().flush();
+                if(mission!=null)mission.loaded(url);
                 if(Site.DEMO.equals(url)&&demoPending){
                     demoPending=false;
-                    web.postDelayed(()->{if(foreground&&!atHome&&Site.DEMO.equals(web.getUrl())&&mission==null)launch(url,"Android","Bonjour {auteur}, merci pour ton retour sur Android !","",true,3,"Moi");},650);
+                    web.postDelayed(()->{if(foreground&&!atHome&&Site.DEMO.equals(web.getUrl())&&mission==null)launch(url,"Android","Bonjour {auteur}, merci pour ton retour sur Android !","",true,3,"Moi",false);},650);
                 }
             }
         });
@@ -217,6 +218,7 @@ public final class MainActivity extends Activity {
         EditText self=field("Ton nom affiché à exclure",demo?"Moi":read("self."+Site.host(url)),1,100);add(b,self,10);
         NumberPicker picker=new NumberPicker(this);picker.setMinValue(1);picker.setMaxValue(20);picker.setValue(3);picker.setWrapSelectorWheel(false);
         LinearLayout row=line(true);row.setGravity(Gravity.CENTER_VERTICAL);flex(row,txt("Nombre maximal de réponses",15,white),1);row.addView(picker,dp(80),dp(114));add(b,row,2);
+        CheckBox linked=new CheckBox(this);linked.setText("Ouvrir aussi les discussions liées sur ce site (8 au maximum)");if(!demo)add(b,linked,3);
         CheckBox auto=new CheckBox(this);auto.setText("Envoyer sans relire chaque réponse");auto.setChecked(demo);add(b,auto,2);
         CheckBox ok=new CheckBox(this);ok.setText("Ce site autorise cette mission et les destinataires ont demandé une réponse.");ok.setChecked(demo);add(b,ok,3);
         add(b,txt("Laisse la page ouverte. Le bot s’arrête si le site change ou si l’envoi reste incertain.",13,grey),6);
@@ -226,12 +228,12 @@ public final class MainActivity extends Activity {
             if(!ok.isChecked()){note("Vérifie l’autorisation du site et des destinataires.");return;}
             if(auto.isChecked()&&(t.isEmpty()||f.isEmpty()||s.isEmpty())){note("Pour l’envoi automatique, précise le sujet, le texte et ton nom.");return;}
             if(!demo)prefs.edit().putString("filter",f).putString("template",t).putString("self."+Site.host(url),s).apply();
-            picker.clearFocus();d.dismiss();launch(url,f,t,read("examples"),auto.isChecked(),picker.getValue(),s);
+            picker.clearFocus();d.dismiss();launch(url,f,t,read("examples"),auto.isChecked(),picker.getValue(),s,linked.isChecked());
         });
     }
-    private void launch(String url,String f,String template,String examples,boolean auto,int max,String self){
+    private void launch(String url,String f,String template,String examples,boolean auto,int max,String self,boolean linked){
         if(!foreground||atHome||mission!=null||!url.equals(web.getUrl())||Site.x(url)||Site.host(url).isEmpty()){note("Vérifie la page ouverte.");return;}
-        mission=new Mission(this,url,f,template,examples,auto,max,self);mission.start();
+        mission=new Mission(this,url,f,template,examples,auto,max,self,linked);mission.start();
     }
     private void compose(String[] target,String input){
         if(target!=null&&history.known("x.com",target[0],target[1])){note("Cette personne est déjà dans le journal.");journal();return;}
