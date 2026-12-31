@@ -7,6 +7,14 @@ public final class UpdateJob extends JobService {
     static final int ID=531;
     private volatile boolean stopped;
     static void configure(Context c,boolean on){
+        // An unavailable scheduler must never prevent foreground use or manual checks.
+        try {
+            schedule(c,on);
+        } catch(SecurityException | IllegalStateException unavailable) {
+            android.util.Log.w("CHKBot","Vérification périodique indisponible.");
+        }
+    }
+    private static void schedule(Context c,boolean on) {
         JobScheduler js=(JobScheduler)c.getSystemService(JOB_SCHEDULER_SERVICE);
         if(js==null)return;
         if(!on){js.cancel(ID);return;}

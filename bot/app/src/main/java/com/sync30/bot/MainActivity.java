@@ -94,7 +94,7 @@ public final class MainActivity extends Activity {
         logo.setOnClickListener(v->goHome());logo.setContentDescription("Accueil");bar.addView(logo,dp(48),dp(48));
         address=field("Adresse du site","",1,8192);shape(address,panel,16);
         address.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
-        address.setImeOptions(EditorInfo.IME_ACTION_GO);address.setSelectAllOnFocus(true);
+        address.setImeOptions(EditorInfo.IME_ACTION_GO);getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);address.setSelectAllOnFocus(true);
         address.setOnEditorActionListener((v,i,e)->{if(i==EditorInfo.IME_ACTION_GO||e!=null&&e.getKeyCode()==KeyEvent.KEYCODE_ENTER&&e.getAction()==KeyEvent.ACTION_DOWN){go();return true;}return false;});
         flex(bar,address,1);bar.addView(btn("Aller",true,this::go),dp(58),dp(48));
         LinearLayout l=(LinearLayout)findViewById(R.id.welcome);
@@ -239,7 +239,7 @@ public final class MainActivity extends Activity {
         if(target!=null&&history.known("x.com",target[0],target[1])){note("Cette personne est déjà dans le journal.");journal();return;}
         LinearLayout b=column();String by=target==null?"":target[0];
         EditText source=field("Texte du post à coller",input,3,3000);add(b,source,4);
-        EditText result=field("Ta réponse",read("template").replace("{auteur}",by),4,2000);
+        EditText result=field("Ta réponse",read("template").replace("{auteur}",by).replace("{sujet}",""),4,2000);
         add(b,btn("Suggérer à partir du texte",false,()->{
             String p=source.getText().toString().trim();if(p.isEmpty()){note("Colle d’abord le texte.");return;}
             result.setText(ReplyEngine.draft("","",by,p,read("examples")));
