@@ -1,0 +1,10 @@
+.gradle/
+local.properties
+**/build/
+*.keystore
+*.jks
+*.p12
+*.pem
+*.apk
+.idea/
+__pycache__/

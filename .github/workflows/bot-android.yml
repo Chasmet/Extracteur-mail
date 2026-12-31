@@ -1,0 +1,70 @@
+name: CHK Bot – Android
+on:
+  push:
+    branches: [bot-android]
+    paths: ['bot/app/**','bot/gradle/**','bot/*.gradle','bot/gradle.properties','bot/qa/**','.github/workflows/bot-android.yml']
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bot
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tester les décisions locales
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          javac -encoding UTF-8 -cp "$ANDROID_HOME/platforms/android-34/android.jar" -d "$RUNNER_TEMP/tests" app/src/main/java/com/sync30/bot/{ReplyEngine,XInbox,Site,UpdatePolicy}.java qa/*Test.java
+          for suite in ReplyEngineTest com.sync30.bot.XInboxTest com.sync30.bot.SiteTest; do
+            java -cp "$RUNNER_TEMP/tests" "$suite"
+          done
+      - name: Gradle Debug et Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          patch=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | sed -n 's/^bot-v1\.0\.\([0-9]*\)$/\1/p' | sort -rn | sed -n '1p')
+          revision=$((${patch:--1}+1))
+          ./gradlew assembleDebug
+          ./gradlew assembleRelease -PbotRevision="$revision"
+          mkdir -p package
+          cp app/build/outputs/apk/release/app-release-unsigned.apk package/
+          echo "1.0.$revision" > package/version.txt
+          sha256sum package/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CHK-Bot-Gradle
+          path: bot/package/
+          retention-days: 10
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CHK-Bot-Debug
+          path: bot/app/build/outputs/apk/debug/*.apk
+          retention-days: 5
+      - name: Signature si les secrets permanents sont configurés
+        env:
+          KEYSTORE: ${{ secrets.CHK_BOT_KEYSTORE_BASE64 }}
+          PASS: ${{ secrets.CHK_BOT_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE" ]; then echo "Signature hors ligne avec la clé dédiée. Aucun certificat de substitution."; exit 0; fi
+          umask 077
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/chk.p12"
+          trap 'rm -f "$RUNNER_TEMP/chk.p12"' EXIT
+          mkdir -p signed
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" sign --ks "$RUNNER_TEMP/chk.p12" --ks-key-alias chkbot --ks-pass env:PASS --out "signed/CHK-Bot-$(cat package/version.txt).apk" package/app-release-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CHK-Bot-Signed
+          path: bot/signed/*.apk
+          if-no-files-found: ignore
+          retention-days: 10

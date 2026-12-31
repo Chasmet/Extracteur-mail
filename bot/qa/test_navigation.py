@@ -55,7 +55,7 @@ def doc(index=1, field='<textarea></textarea>', markup='', extra=''):
         </header>
         <p class="post-content">Bonjour <b>à tous</b> !</p>
         <button onclick="this.nextElementSibling.hidden=false">Répondre</button>
-        <form hidden onsubmit="return false" {markup}>{field}
+        <form method="post" hidden onsubmit="return false" {markup}>{field}
             <button type="button" class="send" onclick="window.receipts=(window.receipts||0)+1">Publier la réponse</button>
             {extra}
         </form>
@@ -158,6 +158,20 @@ def suite():
     ok('open',key)
     ok('fill',key,msg)
     reject('send',key,msg)
+
+    load(doc().replace('method="post"','method="get"').replace('type="button" class="send"','type="submit" class="send"'))
+    key=item()
+    ok('open',key)
+    ok('fill',key,msg)
+    reject('send',key,msg)
+
+    load(doc())
+    key=item()
+    ok('open',key)
+    ok('fill',key,msg)
+    ok('send',key,msg)
+    page.locator('.author').evaluate("e=>e.innerText='Autre personne'")
+    reject('verify',key,msg)
 
     load(doc().replace('</article>', '<article class="posted-reply">Merci</article></article>'))
     key=item()

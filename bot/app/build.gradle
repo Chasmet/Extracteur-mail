@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+def revision = providers.gradleProperty('botRevision').orElse("0").get().toInteger()
+android {
+    namespace 'com.sync30.bot'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.sync30.bot'
+        minSdk 21
+        targetSdk 34
+        versionCode 1 + revision
+        versionName "1.0.${revision}"
+        resConfigs "fr", "en"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    buildFeatures { buildConfig true }
+    buildTypes {
+        debug { applicationIdSuffix ".debug" }
+        release { minifyEnabled true; proguardFiles getDefaultProguardFile("proguard-android-optimize.txt") }
+    }
+}
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+}

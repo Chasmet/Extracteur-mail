@@ -6,7 +6,7 @@
     var forms = 'form,[role="form"],[data-reply-form],.reply-form,.comment-form';
     var authors = '[rel~="author"],[itemprop="author"],[data-author],.author,.username,.comment-author,.post-author';
     var bodies = '[itemprop="text"],[itemprop="articleBody"],[data-post-text],[data-comment-text],.comment-content,.post-content,.comment-text,.post-text,.entry-content,.message-body';
-    var ignore = 'script,style,noscript,svg,iframe,canvas,nav,footer,button,select,input,textarea,template,dialog,[contenteditable],[role="textbox"],[role="button"],[role="alert"],[role="status"],[role="dialog"],[aria-live],.actions,.toolbar,.reply,' + forms;
+    var ignore = 'script,style,noscript,svg,iframe,canvas,nav,footer,button,select,input,textarea,template,dialog,[contenteditable],[role="textbox"],[role="button"],[role="alert"],[role="status"],[role="dialog"],.actions,.toolbar,a.reply,' + forms;
     var stateKey = '__sync30LocalReplyV1';
     var state;
     function fail(msg, retry) { return {ok:false, error:msg, retry:!!retry}; }
@@ -58,9 +58,10 @@
             if (buf.length>=2400 || ++seen>950) return;
             if (node.nodeType===3) { buf+=node.nodeValue.slice(0,2400); return; }
             if (node.nodeType!==1) return;
+            if (node.tagName==='BR') { buf+=' '; return; }
             if (node!==el && (node.matches(cards+','+ignore+',blockquote') ||
                 (fallback && node.matches(authors+',header,time')) || !visible(node))) return;
-            var separated=node.tagName==='BR' || getComputedStyle(node).display!=='inline';
+            var separated=getComputedStyle(node).display!=='inline';
             if (separated) buf+=' ';
             for (var c=node.firstChild; c && seen<950 && buf.length<2400; c=c.nextSibling) read(c);
             if (separated) buf+=' ';
@@ -153,7 +154,8 @@
         var list=editorList(scope);
         if (list.length!==1) return null;
         var e=list[0], f=nearest(e,forms);
-        if (!f && scope!==s.card) f=scope;
+        if (nearest(e, 'blockquote,'+bodies)) return null;
+        if (!f && scope!==s.card && scope.matches('[role="dialog"],dialog')) f=scope;
         if (!f || !scope.contains(f) || (e.form && e.form!==f) || !enabled(e)) return null;
         if (f.tagName==='FORM') {
             var action=new URL(f.action || location.href);
@@ -212,7 +214,7 @@
             rows=results().filter(function(row) {return row.data.id===q.id;});
             if (rows.length!==1) return fail('Publication absente, modifiée ou ambiguë.');
             candidate=rows[0].node;
-            s={id:q.id,url:q.url,card:candidate,controls:'',phase:'open'};
+            s={id:q.id,url:q.url,card:candidate,controls:'',phase:'open',original:rows[0].data};
             if (!resolveEditor(s)) {
                 choices=owned(candidate,'button,[role="button"],a.reply,a.comment-reply-link').filter(function (b) {
                     var href=b.getAttribute('href') || '';
@@ -234,6 +236,9 @@
             return fail('La discussion a changé. Vérifie la page.');
         if (q.op==='verify') {
             if (s.phase!=='sent' || (q.text!==undefined && clean(q.text)!==s.text)) return fail('Aucun envoi correspondant.');
+            var current=descriptor(s.card);
+            if (current.author!==s.original.author || current.url!==s.original.url ||
+                current.text.indexOf(s.original.text)!==0) return fail('La publication a changé pendant la vérification.');
             if (replyCount(s)>s.count && (!visible(s.editor) || !draft(s.editor))) s.confirmed=true;
             return {ok:true,confirmed:!!s.confirmed};
         }
@@ -257,7 +262,10 @@
             return fail('Destinataire, formulaire ou texte modifié.');
         choices=find(ed.form,'button,input[type="submit"],[role="button"]',true).filter(function (b) {
             return enabled(b) && !b.matches('a,[type="reset"]') && !b.hasAttribute('formaction') && !b.hasAttribute('formtarget') &&
-                (!b.form || b.form===ed.form) && nearest(b,forms)===ed.form && sendLabel.test(label(b));
+                (!b.form || b.form===ed.form) && !b.hasAttribute('formmethod') &&
+                (!b.form || b.type!=='submit' || b.form.method.toLowerCase()==='post') &&
+                (nearest(b,forms)===ed.form || (!nearest(b,forms) && ed.form.matches('dialog,[role="dialog"]'))) &&
+                sendLabel.test(label(b));
         });
         if (choices.length!==1) return fail('Envoi indisponible ou ambigu.');
         count=replyCount(s);
