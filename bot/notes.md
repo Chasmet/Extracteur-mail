@@ -1,0 +1,3 @@
+CHK Bot est une application Android distincte d’Extracteur Mail. Elle ouvre les sites HTTPS et traite les discussions compatibles lorsque le site et les destinataires l’autorisent. Pour essayer la lecture, les réponses et le journal sans publier, utilise « Essayer sur le fil local ». Les propositions utilisent des règles FR/EN et tes exemples locaux.
+
+Sur X, le navigateur prépare une réponse à valider manuellement. Les réponses automatiques aux demandes explicites passent par l’API officielle, avec un accès OAuth 2 utilisateur à fournir séparément. X peut facturer les appels. Aucune clé privée dans l’application.
