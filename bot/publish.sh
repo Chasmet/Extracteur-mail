@@ -16,7 +16,8 @@ if [ "$1" != release ]; then exit 0; fi
 tag="bot-v$version"
 latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
 if ! gh release view "$tag" >/dev/null 2>&1; then
-  gh release create "$tag" "$apk" --latest=false --target "$GITHUB_SHA" --title "CHK Bot $version" --notes-file bot/notes.md
+  python3 bot/sources.py
+  gh release create "$tag" "$apk" CHK-Bot-sources.zip CHK-Bot-fichiers.md --latest=false --target "$GITHUB_SHA" --title "CHK Bot $version" --notes-file bot/notes.md
 fi
 gh release download "$tag" --pattern "$name" --dir "$RUNNER_TEMP/controle"
 cmp "$apk" "$RUNNER_TEMP/controle/$name"
